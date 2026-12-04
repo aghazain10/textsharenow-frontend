@@ -152,6 +152,7 @@ export default defineNuxtConfig({
     // /go/pro is a redirect route, not a page — keep the prerender crawler
     // from following it to Gumroad.
     nitro: {
+        preset: "node-server",
         prerender: {
             ignore: ["/go", "/go/**"],
         },

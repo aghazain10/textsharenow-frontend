@@ -1,6 +1,5 @@
-// Client-side analytics for the whole site (GA4 + Vercel Analytics).
+// Client-side analytics for the whole site (GA4).
 // Best-effort: analytics must never block a render or a click.
-import { track as vercelTrack } from "@vercel/analytics";
 
 export const ANALYTICS_EVENTS = {
     // Funnel
@@ -48,9 +47,6 @@ export function trackEvent(name, props = {}) {
     if (!import.meta.client) return;
     try {
         window.gtag?.("event", name, { ...props, transport_type: "beacon" });
-    } catch {}
-    try {
-        vercelTrack(name, props);
     } catch {}
 }
 

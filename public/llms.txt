@@ -47,10 +47,10 @@ The same short-code flow also handles files: upload a photo, screenshot, or shor
 - **Frontend**: Nuxt 4, Vue 3, Tailwind CSS 4
 - **Backend**: Server-side API routes (Nuxt server)
 - **Database**: Upstash Redis (temporary key-value store with TTL)
-- **Analytics**: Vercel Analytics
+- **Analytics**: Google Analytics 4
 - **Advertising**: Google AdSense
 - **Hosting**: Server-side rendered (SSR) with prerendered static pages
-- **Deployment**: Vercel-compatible
+- **Deployment**: Self-hosted on a Contabo VPS behind Cloudflare
 
 ## Site Structure
 
