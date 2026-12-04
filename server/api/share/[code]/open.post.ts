@@ -12,6 +12,7 @@
  */
 import { findShare, upstash } from '../../../utils/shareCode'
 import { recordReceiptOpen } from '../../../utils/receipts'
+import { assertShareAllowedOnHost } from '../../../utils/domains'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -29,6 +30,7 @@ export default defineEventHandler(async (event) => {
   if (!found) {
     throw createError({ statusCode: 404, message: 'Code not found or has expired.' })
   }
+  await assertShareAllowedOnHost(event, found.code)
 
   setHeader(event, 'Cache-Control', 'no-store')
   let tracked = false

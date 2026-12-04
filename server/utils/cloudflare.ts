@@ -1,0 +1,117 @@
+/**
+ * Minimal Cloudflare for SaaS (Custom Hostnames) client.
+ *
+ * Used to make customer domains (links.acme.com → our fallback origin)
+ * present valid TLS certificates without touching nginx or certbot.
+ *
+ * Requires:
+ *   CLOUDFLARE_API_TOKEN  — scoped token: Zone → Zone → Read, Zone → SSL and
+ *                           Certificates → Edit, Zone → DNS → Read on the zone
+ *   CLOUDFLARE_ZONE_ID    — the textsharenow.com zone id
+ *   CLOUDFLARE_FALLBACK_ORIGIN — the proxied CNAME customers point at
+ *                           (informational only; shown in the UI)
+ *
+ * The custom hostname is created with `ssl.method = "http"` so Cloudflare
+ * validates domain ownership by fetching a well-known path *through* the
+ * customer's CNAME → our fallback origin. server/middleware/host.ts serves
+ * that file from pending domains, so the customer only ever has to add ONE
+ * CNAME record — no extra TXT record for certificate issuance.
+ */
+
+const API = 'https://api.cloudflare.com/client/v4'
+
+export function cloudflareConfigured(): boolean {
+  return Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ZONE_ID)
+}
+
+function zoneId(): string {
+  const zone = process.env.CLOUDFLARE_ZONE_ID
+  if (!zone) throw new Error('CLOUDFLARE_ZONE_ID is not set')
+  return zone
+}
+
+async function cfFetch(path: string, init: RequestInit = {}): Promise<any> {
+  const token = process.env.CLOUDFLARE_API_TOKEN
+  if (!token) throw new Error('CLOUDFLARE_API_TOKEN is not set')
+  const res = await fetch(`${API}/zones/${zoneId()}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      ...(init.headers || {}),
+    },
+  })
+  const data: any = await res.json().catch(() => ({}))
+  if (!res.ok || data?.success === false) {
+    const msg = data?.errors?.map((e: any) => e?.message).filter(Boolean).join('; ') || `HTTP ${res.status}`
+    const err: any = new Error(`Cloudflare API error: ${msg}`)
+    err.status = res.status
+    err.cfErrors = data?.errors
+    throw err
+  }
+  return data?.result
+}
+
+export type CustomHostnameStatus = {
+  id: string
+  status: string // pending | pending_validation | active | moved | deleted
+  sslStatus?: string
+  verificationRecord?: { httpUrl?: string; httpBody?: string; path?: string } | null
+}
+
+/**
+ * Parse the http-validation record out of a custom hostname response.
+ * Cloudflare returns e.g. ssl.validation_records: [{ http_url, http_body }].
+ * We keep just the path + body so the origin can answer the challenge.
+ */
+function parseValidation(hostnameResult: any): CustomHostnameStatus['verificationRecord'] {
+  const records = hostnameResult?.ssl?.validation_records
+  if (!Array.isArray(records)) return null
+  for (const rec of records) {
+    const httpUrl: string | undefined = rec?.http_url
+    if (httpUrl) {
+      try {
+        const url = new URL(httpUrl)
+        return { httpUrl, path: url.pathname, httpBody: String(rec?.http_body ?? rec?.txt_body ?? '') }
+      } catch {
+        return { httpUrl }
+      }
+    }
+  }
+  return null
+}
+
+export async function createCustomHostname(hostname: string): Promise<CustomHostnameStatus> {
+  const result = await cfFetch('/custom_hostnames', {
+    method: 'POST',
+    body: JSON.stringify({
+      hostname,
+      ssl: { method: 'http', type: 'dv', settings: { min_tls_version: '1.2' } },
+    }),
+  })
+  return {
+    id: result.id,
+    status: result.status || 'pending',
+    sslStatus: result.ssl?.status,
+    verificationRecord: parseValidation(result),
+  }
+}
+
+export async function getCustomHostname(id: string): Promise<CustomHostnameStatus> {
+  const result = await cfFetch(`/custom_hostnames/${encodeURIComponent(id)}`)
+  return {
+    id: result.id,
+    status: result.status || 'pending',
+    sslStatus: result.ssl?.status,
+    verificationRecord: parseValidation(result),
+  }
+}
+
+export async function deleteCustomHostname(id: string): Promise<void> {
+  try {
+    await cfFetch(`/custom_hostnames/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  } catch (err: any) {
+    // Already gone is fine — the domain is being removed regardless.
+    if (err?.status !== 404) throw err
+  }
+}

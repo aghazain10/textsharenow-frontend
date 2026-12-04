@@ -187,6 +187,7 @@ const FEATURES = [
     "Email me when my link is read",
     "Send the link by email to anyone",
     "API & MCP access for scripts and AI agents",
+    "Use your own domain for share links (1 included)",
 ];
 
 const plan = ref("monthly");

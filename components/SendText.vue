@@ -390,9 +390,12 @@ async function send() {
         const res = await $fetch(`${API_BASE}/api/share`, { method: "POST", body });
         code.value = res.code;
         if (res.ttl !== undefined) ttl.value = res.ttl;
+        // Pro + active custom domain → server returns the branded URL.
+        const shareBase = res.url ? res.url.split("/r?")[0] : window.location.origin;
+        const shareQuery = res.url ? res.url.split("?")[1] : `code=${res.code}`;
         qrUrl.value = shareKey
-            ? `${window.location.origin}/r?code=${res.code}#k=${shareKey}`
-            : `${window.location.origin}/r?code=${res.code}`;
+            ? `${shareBase}/r?${shareQuery}#k=${shareKey}`
+            : `${shareBase}/r?${shareQuery}`;
         resultReads.value = isPro.value ? maxReads.value : 1;
         resultPassword.value = !!(isPro.value && password.value);
         resultEncrypted.value = !!shareKey;

@@ -41,6 +41,7 @@ import { P2_RE, P3_RE, PBKDF2_ITERATIONS } from '~~/utils/hash'
 import { createReceipt } from '../utils/receipts'
 import { licenseHash } from '../utils/proStorage'
 import { encryptAtRest } from '../utils/cipher'
+import { bindShareToDomain, getActiveDomainForOwner, getRequestConfig } from '../utils/domains'
 
 const CHARSET     = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_LENGTH = 5
@@ -311,5 +312,20 @@ export default defineEventHandler(async (event) => {
     // Counters are non-critical — a failure here must not block the share.
   }
 
-  return { code, ttl }
+  // If this Pro user has an active custom domain selected for new links,
+  // bind the share to it and hand the client the canonical custom URL.
+  let url: string | undefined
+  if (licenseKey) {
+    try {
+      const active = await getActiveDomainForOwner(getRequestConfig(), licenseHash(licenseKey))
+      if (active) {
+        await bindShareToDomain(getRequestConfig(), active.host, code)
+        url = `https://${active.host}/r?code=${code}`
+      }
+    } catch {
+      // Never block a share on the domain path — fall back to the default URL.
+    }
+  }
+
+  return { code, ttl, ...(url ? { url } : {}) }
 })

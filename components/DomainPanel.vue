@@ -1,0 +1,216 @@
+<template>
+    <section class="tile mt-6" aria-labelledby="domain-title">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex items-start gap-3">
+                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-surface-2/60 text-ink">
+                    <TsnIcon name="globe" class="h-5 w-5" stroke="1.8" />
+                </span>
+                <div>
+                    <h2 id="domain-title" class="text-[17px] font-semibold tracking-[-0.01em] text-ink">Custom domain</h2>
+                    <p class="mt-0.5 max-w-[62ch] text-[13px] leading-relaxed text-muted">
+                        Serve your share links from your own domain — e.g. <span class="font-mono text-ink">links.yourcompany.com/r?code=…</span> — with your name in the address bar. Included with Pro.
+                    </p>
+                </div>
+            </div>
+            <span v-if="domain" class="rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.06em]"
+                  :class="statusBadgeClass">{{ statusLabel }}</span>
+        </div>
+
+        <!-- Loading -->
+        <p v-if="loading" class="mt-4 text-[13px] text-muted">Checking your domain…</p>
+
+        <!-- No domain yet: register one -->
+        <template v-else-if="!domain">
+            <form class="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center" @submit.prevent="addDomain">
+                <input
+                    v-model.trim="input"
+                    type="text"
+                    inputmode="url"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="links.yourcompany.com"
+                    class="w-full min-w-0 rounded-md border border-line bg-bg px-3 py-2.5 text-[14px] text-ink placeholder:text-muted/70 sm:max-w-xs"
+                    :disabled="saving"
+                    aria-label="Domain to use for your links"
+                />
+                <button type="submit" class="btn-primary shrink-0" :disabled="saving || !input">
+                    {{ saving ? "Adding…" : "Add domain" }}
+                </button>
+            </form>
+            <p v-if="error" class="mt-2 text-[13px] text-bad" role="alert">{{ error }}</p>
+            <p class="mt-2 text-[12px] text-muted">Subdomains only (e.g. <span class="font-mono">links.yourcompany.com</span>). Apex domains need CNAME-flattening DNS. One domain per Pro plan.</p>
+        </template>
+
+        <!-- Pending: DNS instructions -->
+        <template v-else-if="domain.status === 'pending_txt' || domain.status === 'pending_cert'">
+            <div class="mt-4 rounded-lg border border-line bg-bg p-4">
+                <p class="text-[13px] font-medium text-ink">Add these two DNS records at your DNS provider, then click <span class="font-semibold">Verify &amp; activate</span>:</p>
+                <ol class="mt-3 grid gap-3 text-[13px]">
+                    <li>
+                        <span class="font-medium text-ink">1 · TXT</span> <span class="text-muted">(proves ownership)</span>
+                        <code class="mt-1 block break-all rounded-md bg-surface-2 px-2 py-1.5 font-mono text-[12px]">{{ domain.txtName }} &nbsp;→&nbsp; {{ domain.txtValue }}</code>
+                        <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(domain.txtName + '  ' + domain.txtValue, 'txt')">{{ copied === 'txt' ? 'Copied ✓' : 'Copy TXT record' }}</button>
+                    </li>
+                    <li>
+                        <span class="font-medium text-ink">2 · CNAME</span> <span class="text-muted">(sends your domain to us)</span>
+                        <code class="mt-1 block break-all rounded-md bg-surface-2 px-2 py-1.5 font-mono text-[12px]">{{ domain.host }} &nbsp;→&nbsp; {{ cnameTarget }}</code>
+                        <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(`${domain.host} CNAME ${cnameTarget}`, 'cname')">{{ copied === 'cname' ? 'Copied ✓' : 'Copy CNAME record' }}</button>
+                    </li>
+                </ol>
+                <p class="mt-3 text-[12px] leading-relaxed text-muted">DNS changes can take 5–30 minutes. Certificate issuance starts automatically once the CNAME resolves.</p>
+                <p v-if="domain.lastError" class="mt-2 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-[12px] text-bad">{{ domain.lastError }}</p>
+                <p v-if="verifyMessage" class="mt-2 text-[13px] text-muted" role="status">{{ verifyMessage }}</p>
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <button type="button" class="btn-primary !px-4" :disabled="verifying" @click="verify">{{ verifying ? 'Checking…' : 'Verify & activate' }}</button>
+                    <button type="button" class="btn-ghost !px-4" @click="remove">Remove</button>
+                </div>
+            </div>
+        </template>
+
+        <!-- Suspended -->
+        <template v-else-if="domain.status === 'suspended'">
+            <p class="mt-4 rounded-lg border border-bad/30 bg-bad/5 px-4 py-3 text-[14px] text-bad">
+                <strong>Suspended.</strong> This domain is offline because the Pro subscription lapsed. Renew anytime to restore it — links keep working again automatically.
+            </p>
+            <button type="button" class="btn-ghost mt-3" @click="remove">Remove domain</button>
+        </template>
+
+        <!-- Active -->
+        <template v-else>
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <p class="flex items-center gap-2 font-mono text-[15px] font-semibold text-ink">
+                        <TsnIcon name="check" class="h-4 w-4 text-ok" stroke="2.4" />{{ domain.host }}
+                    </p>
+                    <p class="mt-1 text-[13px] text-muted">New links will use https://{{ domain.host }}/r?code=… — scans and visitors stay on your domain.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2 text-[13px] font-medium text-ink">
+                        <input type="checkbox" class="accent-[var(--color-brand)]" :checked="domain.isDefault" @change="toggleDefault" />
+                        Use for new links
+                    </label>
+                    <button type="button" class="btn-ghost !px-3 text-[13px]" @click="remove">Remove</button>
+                </div>
+            </div>
+            <p class="mt-3 text-[12px] text-muted">The "Powered by TextShareNow" line stays on Pro; it disappears with the Business plan. Removing the domain never deletes your shares — they keep working on textsharenow.com.</p>
+        </template>
+    </section>
+</template>
+
+<script setup>
+import { trackProEvent } from "~/composables/useProTracking.js";
+import { useMyDomain } from "~/composables/useMyDomain.js";
+
+const cnameTarget = "custom.textsharenow.com";
+
+const loading = ref(true);
+const saving = ref(false);
+const verifying = ref(false);
+const error = ref("");
+const verifyMessage = ref("");
+const copied = ref("");
+const input = ref("");
+const payload = ref(null);
+
+const domain = computed(() => payload.value?.domains?.[0] || null);
+const statusLabel = computed(() => ({
+    pending_txt: "Pending DNS",
+    pending_cert: "Issuing TLS",
+    active: "Active",
+    suspended: "Suspended",
+}[domain.value?.status] || domain.value?.status));
+const statusBadgeClass = computed(() => ({
+    pending_txt: "border border-amber-500/40 bg-amber-500/10 text-amber-600",
+    pending_cert: "border border-amber-500/40 bg-amber-500/10 text-amber-600",
+    active: "border border-ok/40 bg-ok/10 text-ok",
+    suspended: "border border-bad/40 bg-bad/10 text-bad",
+}[domain.value?.status] || "border border-line text-muted"));
+
+const { invalidate } = useMyDomain();
+
+async function refresh() {
+    try {
+        payload.value = await $fetch("/api/pro/domain");
+    } catch (e) {
+        error.value = e?.data?.message || "Couldn't load your domain settings.";
+    } finally {
+        loading.value = false;
+    }
+}
+
+onMounted(refresh);
+
+async function addDomain() {
+    error.value = "";
+    saving.value = true;
+    try {
+        await $fetch("/api/pro/domain", { method: "POST", body: { host: input.value } });
+        trackProEvent("domain_added", {});
+        input.value = "";
+        invalidate();
+        await refresh();
+    } catch (e) {
+        error.value = e?.data?.message || "Couldn't add that domain.";
+    } finally {
+        saving.value = false;
+    }
+}
+
+async function verify() {
+    if (!domain.value) return;
+    verifying.value = true;
+    verifyMessage.value = "";
+    error.value = "";
+    try {
+        const res = await $fetch("/api/pro/domain/verify", { method: "POST", body: { host: domain.value.host } });
+        if (res.ok && res.status === "active") {
+            verifyMessage.value = "Domain verified and live 🎉";
+            trackProEvent("domain_activated", {});
+        } else if (res.ok) {
+            verifyMessage.value = "DNS checks out — issuing your TLS certificate. This usually takes under a minute; check again shortly.";
+        } else {
+            verifyMessage.value = res.message || "Not verified yet.";
+        }
+        invalidate();
+        await refresh();
+    } catch (e) {
+        verifyMessage.value = e?.data?.message || "Couldn't verify right now. Try again in a minute.";
+    } finally {
+        verifying.value = false;
+    }
+}
+
+async function toggleDefault() {
+    if (!domain.value) return;
+    try {
+        await $fetch("/api/pro/domain/default", {
+            method: "POST",
+            body: { host: domain.value.isDefault ? null : domain.value.host },
+        });
+        invalidate();
+        await refresh();
+    } catch {
+        /* keep current state on failure */
+    }
+}
+
+async function remove() {
+    if (!domain.value) return;
+    if (!window.confirm(`Remove ${domain.value.host}? Links already created keep working on textsharenow.com.`)) return;
+    try {
+        await $fetch(`/api/pro/domain/${encodeURIComponent(domain.value.host)}`, { method: "DELETE" });
+        trackProEvent("domain_removed", {});
+        invalidate();
+        await refresh();
+    } catch (e) {
+        error.value = e?.data?.message || "Couldn't remove the domain.";
+    }
+}
+
+function copy(text, which) {
+    navigator.clipboard?.writeText(text).then(() => {
+        copied.value = which;
+        setTimeout(() => (copied.value = ""), 1500);
+    });
+}
+</script>
