@@ -44,20 +44,53 @@
         <!-- Pending: DNS instructions -->
         <template v-else-if="domain.status === 'pending_txt' || domain.status === 'pending_cert'">
             <div class="mt-4 rounded-lg border border-line bg-bg p-4">
-                <p class="text-[13px] font-medium text-ink">Add these two DNS records at your DNS provider, then click <span class="font-semibold">Verify &amp; activate</span>:</p>
-                <ol class="mt-3 grid gap-3 text-[13px]">
-                    <li>
-                        <span class="font-medium text-ink">1 · TXT</span> <span class="text-muted">(proves ownership)</span>
-                        <code class="mt-1 block break-all rounded-md bg-surface-2 px-2 py-1.5 font-mono text-[12px]">{{ domain.txtName }} &nbsp;→&nbsp; {{ domain.txtValue }}</code>
-                        <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(domain.txtName + '  ' + domain.txtValue, 'txt')">{{ copied === 'txt' ? 'Copied ✓' : 'Copy TXT record' }}</button>
-                    </li>
-                    <li>
-                        <span class="font-medium text-ink">2 · CNAME</span> <span class="text-muted">(sends your domain to us)</span>
-                        <code class="mt-1 block break-all rounded-md bg-surface-2 px-2 py-1.5 font-mono text-[12px]">{{ domain.host }} &nbsp;→&nbsp; {{ cnameTarget }}</code>
-                        <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(`${domain.host} CNAME ${cnameTarget}`, 'cname')">{{ copied === 'cname' ? 'Copied ✓' : 'Copy CNAME record' }}</button>
-                    </li>
-                </ol>
-                <p class="mt-3 text-[12px] leading-relaxed text-muted">DNS changes can take 5–30 minutes. Certificate issuance starts automatically once the CNAME resolves.</p>
+                <p class="text-[13px] font-medium text-ink">Two quick records at your DNS provider, then click <span class="font-semibold">Verify &amp; activate</span> below.</p>
+
+                <div class="mt-4 overflow-x-auto rounded-lg border border-line">
+                    <table class="w-full min-w-[540px] text-left text-[13px]" aria-label="DNS records to add">
+                        <thead>
+                            <tr class="border-b border-line bg-surface-2/60 text-[12px] uppercase tracking-[0.04em] text-muted">
+                                <th class="px-3 py-2 font-medium">Step</th>
+                                <th class="px-3 py-2 font-medium">Type</th>
+                                <th class="px-3 py-2 font-medium">Name / Host</th>
+                                <th class="px-3 py-2 font-medium">Value / Points to</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="border-b border-line">
+                                <td class="px-3 py-3 align-top"><span class="font-semibold text-ink">1</span><span class="block text-[11px] text-muted">prove ownership</span></td>
+                                <td class="px-3 py-3 align-top font-mono text-ink">TXT</td>
+                                <td class="px-3 py-3 align-top">
+                                    <code class="block break-all font-mono text-[12px] text-ink">{{ txtNameShort }}</code>
+                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(txtNameShort, 'txtname')">{{ copied === 'txtname' ? 'Copied ✓' : 'Copy' }}</button>
+                                </td>
+                                <td class="px-3 py-3 align-top">
+                                    <code class="block break-all font-mono text-[12px] text-ink">{{ domain.txtValue }}</code>
+                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(domain.txtValue, 'txtvalue')">{{ copied === 'txtvalue' ? 'Copied ✓' : 'Copy' }}</button>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="px-3 py-3 align-top"><span class="font-semibold text-ink">2</span><span class="block text-[11px] text-muted">send traffic to us</span></td>
+                                <td class="px-3 py-3 align-top font-mono text-ink">CNAME</td>
+                                <td class="px-3 py-3 align-top">
+                                    <code class="block break-all font-mono text-[12px] text-ink">{{ cnameNameShort }}</code>
+                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(cnameNameShort, 'cnamename')">{{ copied === 'cnamename' ? 'Copied ✓' : 'Copy' }}</button>
+                                </td>
+                                <td class="px-3 py-3 align-top">
+                                    <code class="block break-all font-mono text-[12px] text-ink">{{ cnameTarget }}</code>
+                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(cnameTarget, 'cnamevalue')">{{ copied === 'cnamevalue' ? 'Copied ✓' : 'Copy' }}</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-3 grid gap-1.5 text-[12px] leading-relaxed text-muted">
+                    <p><span class="font-medium text-ink">Name/Host:</span> your DNS provider usually fills in the rest of the domain automatically — enter the name exactly as shown above, without your domain at the end.</p>
+                    <p><span class="font-medium text-ink">Cloudflare users:</span> set the CNAME's proxy status to <span class="font-medium text-ink">DNS only</span> (grey cloud), not Proxied (orange).</p>
+                    <p>DNS changes can take 5–30 minutes to appear. When both records are saved, come back and verify.</p>
+                </div>
+
                 <p v-if="domain.lastError" class="mt-2 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-[12px] text-bad">{{ domain.lastError }}</p>
                 <p v-if="verifyMessage" class="mt-2 text-[13px] text-muted" role="status">{{ verifyMessage }}</p>
                 <div class="mt-4 flex flex-wrap items-center gap-2">
@@ -114,6 +147,25 @@ const payload = ref(null);
 const hidden = ref(false);
 
 const domain = computed(() => payload.value?.domains?.[0] || null);
+
+// Name-field shorthand: DNS providers auto-append the zone, so the panel shows
+// "_tsn-verify.links" (not the full FQDN) — what the user actually types.
+const PUBLIC_SUFFIXES = new Set(["co.uk", "org.uk", "com.au", "co.nz", "co.in", "co.za", "com.br", "com.mx", "co.jp"]);
+const registrable = computed(() => {
+    if (!domain.value) return "";
+    const labels = domain.value.host.split(".");
+    const keep = PUBLIC_SUFFIXES.has(labels.slice(-2).join(".")) ? labels.slice(-3) : labels.slice(-2);
+    return keep.join(".");
+});
+const txtNameShort = computed(() => {
+    const full = domain.value?.txtName || "";
+    return full.endsWith("." + registrable.value) ? full.slice(0, -(registrable.value.length + 1)) : full;
+});
+const cnameNameShort = computed(() => {
+    const full = domain.value?.host || "";
+    return full.endsWith("." + registrable.value) ? full.slice(0, -(registrable.value.length + 1)) : full;
+});
+
 const statusLabel = computed(() => ({
     pending_txt: "Pending DNS",
     pending_cert: "Issuing TLS",
