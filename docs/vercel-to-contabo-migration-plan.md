@@ -1,6 +1,6 @@
 # TextShareNow — Vercel → Contabo VPS migration plan
 
-> Status: draft / ready for review  
+> Status: **completed 2026-12-04** — see “Implementation status” below for what actually shipped.  
 > Scope: move the Nuxt frontend + server API from Vercel to the existing Contabo VPS, keep Cloudflare in front, and leave the files service and every other website on the VPS untouched.
 
 ---
@@ -19,7 +19,7 @@ Cloudflare  (DNS, TLS, WAF, CDN — stays exactly where it is)
 nginx on Contabo  (new vhost: www.textsharenow.com + apex → www redirect)
   │  http://127.0.0.1:3100
   ▼
-Nitro node-server  (Nuxt 4 app, systemd service `textsharenow`)
+Nitro node-server  (Nuxt 4 app, PM2 process `textsharenow`)
   ├── Upstash Redis        (external — unchanged)
   ├── Gumroad / Resend / GA4 (external — unchanged)
   └── https://files.textsharenow.com (existing files service — unchanged)
@@ -52,6 +52,38 @@ Nitro node-server  (Nuxt 4 app, systemd service `textsharenow`)
 5. `pnpm-workspace.yaml` is currently **untracked** but needed by pnpm 12 to approve `esbuild`/`@parcel/watcher` build scripts. It must be committed before deploying.
 6. Cloudflare must be set to **Full (strict)**, not Flexible, or the HTTP→HTTPS redirect can loop.
 7. Do not touch the existing nginx vhosts or global nginx config. Add one new file, run `nginx -t`, then `reload` (not `restart`).
+
+---
+
+## Implementation status (2026-12-04)
+
+Completed and live. Deviations from the original plan:
+
+- **Process manager:** used the existing `deploy` user and PM2 daemon
+  (`pm2-deploy.service`) instead of creating a dedicated user + systemd unit.
+  The app is process `textsharenow` on `127.0.0.1:3100`, deployed as release
+  directories under `/var/www/textsharenow/releases` with a `current` symlink.
+- **Staging:** `next.textsharenow.com` is an nginx vhost with HTTP basic auth,
+  proxying to PM2 process `textsharenow-staging` on `127.0.0.1:3101`. Staging
+  uses `/var/www/textsharenow/.env.staging` with `EMAIL_SENDING=disabled`.
+- **TLS:** Cloudflare Origin CA certificate for `textsharenow.com` +
+  `*.textsharenow.com`, installed at `/etc/ssl/textsharenow/`, SSL mode
+  **Full (strict)**.
+- **DNS cutover (proxied):** apex `A` and `www` `A` now point to
+  `207.180.206.89`; `next` `A` also points there. `files.textsharenow.com`
+  remains **DNS-only** and untouched.
+- **Rollback records (Vercel, proxied):** apex `A 216.198.79.1`; `www` `CNAME
+  e535db8d5b73a10d.vercel-dns-017.com`.
+- **Vercel Analytics** removed; GA4 kept. `vercel.json` may be deleted once the
+  new origin has been stable for a while.
+- **Secrets:** `FILES_DELETE_SECRET` copied from the files service
+  `TSN_DELETE_SECRET`; lifetime Gumroad product ID
+  `BBWKvKq7wz93pm5xvc_2JQ==`; Resend key recreated for the VPS.
+- **Verified after cutover:** all main pages, `/healthz`, `/api/stats`, text
+  share create/read, free image upload/download through the files service,
+  CORS preflight for `https://www.textsharenow.com`, real client IP in nginx
+  logs, security headers, apex → `www` 308, HTTP → HTTPS 308, Cloudflare cache
+  purge.
 
 ---
 
