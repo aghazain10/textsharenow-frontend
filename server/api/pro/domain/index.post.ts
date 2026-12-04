@@ -3,11 +3,12 @@
  * Register a new custom domain (status: pending_txt). Pro only.
  * The caller adds the TXT record we return, then calls /verify.
  */
-import { getRequestConfig, createDomain } from '../../../utils/domains'
+import { getRequestConfig, createDomain, domainsEnabled } from '../../../utils/domains'
 import { requireDomainPro, licHash, publicDomain } from '../../../utils/domainApi'
 import { upstash } from '../../../utils/shareCode'
 
 export default defineEventHandler(async (event) => {
+  if (!domainsEnabled()) throw createError({ statusCode: 404, message: 'Not found' })
   const { licenseKey, plan } = await requireDomainPro(event)
   const config = getRequestConfig()
   const hash = licHash(licenseKey)

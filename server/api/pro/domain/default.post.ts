@@ -2,10 +2,11 @@
  * POST /api/pro/domain/default  { host } | { host: null }
  * Choose which active domain new links are created for (or none).
  */
-import { getRequestConfig, getDomainRecord, setDefaultDomain, getActiveDomainForOwner } from '../../../utils/domains'
+import { getRequestConfig, getDomainRecord, setDefaultDomain, getActiveDomainForOwner, domainsEnabled } from '../../../utils/domains'
 import { requireDomainPro, licHash } from '../../../utils/domainApi'
 
 export default defineEventHandler(async (event) => {
+  if (!domainsEnabled()) throw createError({ statusCode: 404, message: 'Not found' })
   const { licenseKey } = await requireDomainPro(event)
   const config = getRequestConfig()
   const hash = licHash(licenseKey)

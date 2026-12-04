@@ -73,6 +73,11 @@ const DOMAIN_PREFIX = 'domain:'
 const BY_OWNER = (lic: string) => `domain:by-owner:${lic}`
 const ACTIVE = (lic: string) => `domain:active:${lic}`
 const ALL = 'domain:all'
+/** Master switch: custom domains are only served/managed when explicitly enabled. */
+export function domainsEnabled(): boolean {
+  return process.env.CUSTOM_DOMAINS_ENABLED === '1'
+}
+
 export const DOMAIN_SHARES = (host: string) => `domain:shares:${host}`
 
 export const MAIN_HOSTS = new Set([

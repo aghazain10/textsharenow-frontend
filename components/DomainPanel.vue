@@ -1,5 +1,5 @@
 <template>
-    <section class="tile mt-6" aria-labelledby="domain-title">
+    <section v-if="!hidden" class="tile mt-6" aria-labelledby="domain-title">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex items-start gap-3">
                 <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-surface-2/60 text-ink">
@@ -111,6 +111,7 @@ const verifyMessage = ref("");
 const copied = ref("");
 const input = ref("");
 const payload = ref(null);
+const hidden = ref(false);
 
 const domain = computed(() => payload.value?.domains?.[0] || null);
 const statusLabel = computed(() => ({
@@ -132,7 +133,13 @@ async function refresh() {
     try {
         payload.value = await $fetch("/api/pro/domain");
     } catch (e) {
-        error.value = e?.data?.message || "Couldn't load your domain settings.";
+        const status = e?.status || e?.statusCode || e?.response?.status;
+        if (status === 404) {
+            // Feature disabled on this deployment — render nothing.
+            hidden.value = true;
+        } else {
+            error.value = e?.data?.message || "Couldn't load your domain settings.";
+        }
     } finally {
         loading.value = false;
     }

@@ -13,7 +13,7 @@
  *   curl -X POST -H "X-Internal-Secret: $INTERNAL_TICK_SECRET" \
  *        https://www.textsharenow.com/api/internal/domains/tick
  */
-import { getRequestConfig, getDomainRecord, deleteDomain, verifyAndProvision, bustDomainCache } from '../../../utils/domains'
+import { getRequestConfig, getDomainRecord, deleteDomain, verifyAndProvision, bustDomainCache, domainsEnabled } from '../../../utils/domains'
 import { verifyGumroadLicense } from '../../../utils/pro'
 import { decryptAtRest } from '../../../utils/cipher'
 import { upstash } from '../../../utils/shareCode'
@@ -25,6 +25,9 @@ export default defineEventHandler(async (event) => {
   const secret = process.env.INTERNAL_TICK_SECRET
   if (!secret || getRequestHeader(event, 'x-internal-secret') !== secret) {
     throw createError({ statusCode: 404, message: 'Not found' })
+  }
+  if (!domainsEnabled()) {
+    return { checked: 0, skipped: 'custom domains disabled' }
   }
 
   const config = getRequestConfig()

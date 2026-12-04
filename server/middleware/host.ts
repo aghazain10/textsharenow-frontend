@@ -15,7 +15,7 @@
  * This keeps custom domains from becoming a phishing skin of the whole
  * site while letting them act as a sealed "open your link" surface.
  */
-import { getDomainRecord, getRequestConfig } from '../utils/domains'
+import { getDomainRecord, getRequestConfig, domainsEnabled } from '../utils/domains'
 
 const MAIN_HOSTS = new Set([
   'textsharenow.com',
@@ -74,6 +74,14 @@ function page(status: number, title: string, body: string) {
 export default defineEventHandler(async (event) => {
   const host = requestHost(event)
   if (!host || MAIN_HOSTS.has(host)) return
+
+  if (!domainsEnabled()) {
+    // Feature not enabled on this deployment: custom hosts get nothing.
+    const p = page(421, 'This domain is not configured', 'Custom domains are not enabled on this TextShareNow deployment.')
+    setResponseHeaders(event, { 'content-type': 'text/html; charset=utf-8', ...baseSecurityHeaders() })
+    setResponseStatus(event, p.status)
+    return p.html
+  }
 
   const path = (event.path || '/').split('?')[0]
   const config = getRequestConfig()

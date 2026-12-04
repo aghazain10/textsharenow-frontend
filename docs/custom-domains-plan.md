@@ -258,3 +258,43 @@ Retrieval from a custom host calls `https://files.textsharenow.com` cross-origin
 - Launch post: "Why we don't give the domain away free (support honesty + why $5 is still cheaper than your logo on a flyer)". B2B audiences respond to that transparency.
 - Demo asset: 30s screen recording — add domain → 4 minutes → link on customer domain → colleague opens branded link.
 - Track: `domain_setup_started → verified → activated → first_share_created`. Gate any free-plan temptation on these numbers being healthy within 60 days of GA.
+
+---
+
+## 12. Implementation status & ops runbook (Dec 2026)
+
+Built and tested on **staging** (`textsharenow-staging`, `next.textsharenow.com`, port 3101) from branch `feat/custom-domains`. **Production unchanged.**
+
+### What was built
+
+- `server/middleware/host.ts` — host jail: unknown → 421 (dynamic routes), pending → 503 interstitial, suspended → 503 interstitial, active → only `/r`, hashed assets, and read-only share/transfer APIs (everything else 404/302→www). Security headers on custom hosts (noindex, Referrer-Policy, CSP without GA).
+- `server/utils/domains.ts` + `server/utils/cloudflare.ts` — domain registry in Redis (`domain:*`), TXT ownership check via DoH, optional Cloudflare-for-SaaS automation (HTTP validation served by our own middleware at `/.well-known/pki-validation/*` so customers only add a CNAME + one TXT).
+- API (all Pro-gated): `GET/POST /api/pro/domain`, `POST /api/pro/domain/verify`, `POST /api/pro/domain/default`, `DELETE /api/pro/domain/[host]`, internal janitor `POST /api/internal/domains/tick` (license re-check; suspends lapsed domains; 30-day purge).
+- Shares created while a domain is the default get tagged (`domain:shares:<host>`); read endpoints refuse codes not bound to the requesting host; owners with an active domain as default get `url` in the create response (QR/email/copy all use it).
+- Client guard in `nuxt.config.ts` head script: on any non-main host, non-`/r` paths bounce to www before the app renders, and GA is disabled via `ga-disable-G-PXW7CX14YN`.
+- UI: `DomainPanel` in My Shares (add → TXT + CNAME instructions → verify → set default/remove), pricing/ProModal copy (1 domain included in Pro + Lifetime).
+
+### Environment flags
+
+| Var | Where | Purpose |
+|---|---|---|
+| `CUSTOM_DOMAINS_ENABLED` | prod `.env` when going live | master kill-switch; when unset everything above returns 404/421 |
+| `CLOUDFLARE_API_TOKEN` | prod `.env` | Custom Hostnames scope (SSL/Certificates:Edit) |
+| `CLOUDFLARE_ZONE_ID` | prod `.env` | zone id for textsharenow.com |
+| `INTERNAL_TICK_SECRET` | prod `.env` | guards `/api/internal/domains/tick`; call via cron every 15–60 min |
+| `CUSTOM_DOMAINS_INSECURE_SKIP_VERIFICATION` | **staging only** | bypasses TXT/TLS checks for E2E tests; never set in prod |
+
+### Still required before launch (in order)
+
+1. **nginx catch-all** (approved? pending) — static prerendered pages bypass Nitro middleware, so only the edge can fully jail them. Proposed: new `server { listen 443 ssl default_server; server_name _; ... proxy to 127.0.0.1:3100 }` in a separate file, `nginx -t`, reload. Nothing else changes. Also add `X-Robots-Tag: noindex` there.
+2. **Cloudflare for SaaS**: enable Custom Hostnames on the zone; create fallback origin `custom.textsharenow.com` (A → 207.180.206.89, proxied); set Custom Origin override with SNI of a `*.textsharenow.com` name (our Origin CA cert won't match customer SNIs otherwise); add `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ZONE_ID` to prod `.env`.
+3. Set `CUSTOM_DOMAINS_ENABLED=1` + `INTERNAL_TICK_SECRET` in prod `.env`; add cron: `*/30 * * * * curl -fsS -X POST -H "X-Internal-Secret: $INTERNAL_TICK_SECRET" https://www.textsharenow.com/api/internal/domains/tick`.
+4. Merge branch → `deploy.sh` (prod). Staging deploys happen from `staging-builds/<ts>-feat-*` dirs (builder script kept at `/var/www/textsharenow/ecosystem.staging.config.cjs`); prod keeps using `ecosystem.config.cjs` + `deploy.sh` untouched.
+5. Rollback: remove `CUSTOM_DOMAINS_ENABLED` (everything 421/404s) or redeploy previous release.
+
+### Known limits / accepted trade-offs
+- File bytes flow from `files.textsharenow.com`; if it enforces a CORS allowlist, custom hosts must be added there (or traffic proxied). Verify with a HAR once a real customer domain exists.
+- Transfer receipts (`/api/transfers/:code/open`) are open on custom hosts by design.
+- Static pages on custom hosts are client-redirected (not server-blocked) until #1 lands.
+- Suspended domains rely on the janitor (cron) to take effect within its interval.
+- `.env.staging` mirrors prod secrets; staging writes hit the same Upstash instance — test data must use `*.example.*` hosts and be purged after testing.

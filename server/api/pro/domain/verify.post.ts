@@ -3,11 +3,12 @@
  * Check the TXT ownership record and advance the domain toward active.
  * Safe to call repeatedly ("Check now" button); also polled by cron.
  */
-import { getRequestConfig, verifyAndProvision, getDomainRecord } from '../../../utils/domains'
+import { getRequestConfig, verifyAndProvision, getDomainRecord, domainsEnabled } from '../../../utils/domains'
 import { requireDomainPro, licHash, publicDomain } from '../../../utils/domainApi'
 import { upstash } from '../../../utils/shareCode'
 
 export default defineEventHandler(async (event) => {
+  if (!domainsEnabled()) throw createError({ statusCode: 404, message: 'Not found' })
   const { licenseKey } = await requireDomainPro(event)
   const config = getRequestConfig()
   const hash = licHash(licenseKey)
