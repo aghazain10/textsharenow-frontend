@@ -81,6 +81,20 @@ function parseValidation(hostnameResult: any): CustomHostnameStatus['verificatio
   return null
 }
 
+/** Find an existing custom hostname (used to adopt hostnames added via the dashboard). */
+export async function findCustomHostname(hostname: string): Promise<CustomHostnameStatus | null> {
+  const result = await cfFetch(`/custom_hostnames?hostname=${encodeURIComponent(hostname)}`)
+  const list = Array.isArray(result) ? result : result?.result
+  const found = Array.isArray(list) ? list.find((h: any) => h?.hostname === hostname) : null
+  if (!found) return null
+  return {
+    id: found.id,
+    status: found.status || 'pending',
+    sslStatus: found.ssl?.status,
+    verificationRecord: parseValidation(found),
+  }
+}
+
 export async function createCustomHostname(hostname: string): Promise<CustomHostnameStatus> {
   const result = await cfFetch('/custom_hostnames', {
     method: 'POST',

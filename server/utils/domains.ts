@@ -21,6 +21,7 @@ import { encryptAtRest } from './cipher'
 import {
   cloudflareConfigured,
   createCustomHostname,
+  findCustomHostname,
   getCustomHostname,
   deleteCustomHostname,
 } from './cloudflare'
@@ -299,7 +300,15 @@ export async function verifyAndProvision(config: UpstashConfig, host: string): P
   // Step 3: create (or poll) the Cloudflare custom hostname.
   try {
     if (!record.cfId) {
-      const created = await createCustomHostname(record.host)
+      let created: Awaited<ReturnType<typeof createCustomHostname>> | null = null
+      try {
+        created = await createCustomHostname(record.host)
+      } catch (err) {
+        // Already added via the dashboard earlier? Adopt it instead of failing.
+        const existing = await findCustomHostname(record.host).catch(() => null)
+        if (!existing) throw err
+        created = existing
+      }
       record.cfId = created.id
       record.cfValidation = created.verificationRecord || null
       record.status = 'pending_cert'
