@@ -325,6 +325,9 @@ export async function verifyAndProvision(config: UpstashConfig, host: string): P
       record.activatedAt = Date.now()
       record.lastError = undefined
       await putRecord(config, record)
+      // First activated domain becomes the default for new links automatically.
+      const existingDefault = await getActiveDomainForOwner(config, record.owner)
+      if (!existingDefault) await setDefaultDomain(config, record.owner, record.host)
       return { ok: true, status: 'active', record }
     }
     // pending / pending_validation: the HTTP challenge is served by our
