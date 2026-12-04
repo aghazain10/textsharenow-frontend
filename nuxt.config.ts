@@ -122,6 +122,15 @@ export default defineNuxtConfig({
                 { rel: "canonical", href: "https://www.textsharenow.com" },
             ],
             script: [
+                // Custom-domain guard: on hosts other than ours (customer domains),
+                // only the /r receive flow may render — bounce everything else
+                // to the canonical site before any app code runs. Pairs with the
+                // server-side jail in server/middleware/host.ts.
+                {
+                    innerHTML:
+                        '(function(){try{var h=(location.hostname||"").toLowerCase();var ok=["textsharenow.com","www.textsharenow.com","next.textsharenow.com","localhost","127.0.0.1"];if(ok.indexOf(h)!==-1)return;var p=location.pathname;var allow=p==="/r"||p.indexOf("/_nuxt/")===0||p.indexOf("/favicon")===0||p.indexOf("/apple-touch-icon")===0||p.indexOf("/android-chrome")===0||p.indexOf("/logo")===0;if(!allow)location.replace("https://www.textsharenow.com/");}catch(e){}})()',
+                    tagPosition: "head",
+                },
                 // Mediavine ad script — placed first for earlier execution (higher bids)
                 {
                     src: "//scripts.scriptwrapper.com/tags/313cf240-86a4-4ba2-a568-96247180b9f1.js",
