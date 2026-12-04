@@ -317,7 +317,10 @@ export async function verifyAndProvision(config: UpstashConfig, host: string): P
     }
     const current = await getCustomHostname(record.cfId)
     record.cfValidation = current.verificationRecord ?? record.cfValidation
-    if (current.status === 'active') {
+    // The domain only serves HTTPS once BOTH the hostname is routed AND the
+    // edge certificate has been issued — "hostname active + cert pending"
+    // would leave visitors with TLS errors.
+    if (current.status === 'active' && current.sslStatus === 'active') {
       record.status = 'active'
       record.activatedAt = Date.now()
       record.lastError = undefined
