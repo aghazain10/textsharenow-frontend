@@ -48,7 +48,10 @@ export default defineEventHandler(async (event) => {
         continue
       }
 
-      if (record.status === 'pending_cert') {
+      // Pending domains self-heal: once the TXT record shows up, the tick
+      // advances them (TXT check → CF hostname adoption → cert polling), so
+      // customers don't have to come back and click "Verify".
+      if (record.status === 'pending_txt' || record.status === 'pending_cert') {
         const res = await verifyAndProvision(config, host)
         if (res.ok && res.status === 'active') out.activated += 1
         out.checked += 1
