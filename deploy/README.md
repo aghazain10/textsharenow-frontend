@@ -42,6 +42,11 @@ EMAIL_FROM="TextShareNow <no-reply@mail.textsharenow.com>"
 
 An unquoted value like that makes `deploy.sh` fail at `source` before building.
 
+Most values in `nuxt.config.ts` are baked into the Nitro bundle at build time.
+Changing them in `.env` therefore requires a new `deploy.sh` run (a rebuild),
+not just `pm2 restart textsharenow`. `CONTENT_ENCRYPTION_KEY` is the exception:
+it is read from `process.env` at runtime by the server code.
+
 ## Staging
 
 `next.textsharenow.com` is protected by HTTP basic auth and proxies to PM2
