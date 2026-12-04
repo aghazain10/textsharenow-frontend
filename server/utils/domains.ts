@@ -17,7 +17,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { upstash, upstashPipeline, type UpstashConfig } from './shareCode'
-import { encryptAtRest, decryptAtRest } from './cipher'
+import { encryptAtRest } from './cipher'
 import {
   cloudflareConfigured,
   createCustomHostname,
@@ -411,5 +411,3 @@ export async function deleteDomain(config: UpstashConfig, licHash: string, host:
   bustDomainCache(host)
   return { ok: true }
 }
-
-export { decryptAtRest }

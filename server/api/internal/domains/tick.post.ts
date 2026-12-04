@@ -13,10 +13,10 @@
  *   curl -X POST -H "X-Internal-Secret: $INTERNAL_TICK_SECRET" \
  *        https://www.textsharenow.com/api/internal/domains/tick
  */
-import { getRequestConfig, getDomainRecord, deleteDomain, verifyAndProvision, bustDomainCache } from '../../utils/domains'
-import { verifyGumroadLicense } from '../../utils/pro'
-import { decryptAtRest } from '../../utils/cipher'
-import { upstash } from '../../utils/shareCode'
+import { getRequestConfig, getDomainRecord, deleteDomain, verifyAndProvision, bustDomainCache } from '../../../utils/domains'
+import { verifyGumroadLicense } from '../../../utils/pro'
+import { decryptAtRest } from '../../../utils/cipher'
+import { upstash } from '../../../utils/shareCode'
 
 const WEEK = 7 * 86400_000
 const THIRTY_DAYS = 30 * 86400_000
