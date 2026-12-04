@@ -209,7 +209,7 @@
             <div class="wrap">
                 <div class="max-w-2xl">
                     <h2 id="features-title" class="section-title">What's Inside Pro</h2>
-                    <p class="section-lead">Eleven power features, from bigger limits to a dashboard for managing every link you create.</p>
+                    <p class="section-lead">Twelve power features, from bigger limits to a dashboard for managing every link you create.</p>
                 </div>
 
                 <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -390,6 +390,7 @@ const proFeatures = [
     "Email me when my link is read (text) or downloaded (transfers)",
     "Send the link by email to anyone — straight from the result screen",
     "Developer API and MCP server for AI agents",
+    "Use your own domain for share links (1 included)",
 ];
 
 // [feature, free cell, pro cell] — cell = [kind, label]; kind: good | bad | text
@@ -410,6 +411,7 @@ const compareRows = [
     ["Email me when it's read", ["bad", "Not included"], ["good", "Email the moment your text is read or files are downloaded"]],
     ["Send the link by email", ["bad", "Not included"], ["good", "We email the link to their inbox, straight from the result screen"]],
     ["Edit live links in place", ["bad", "Not included"], ["good", "Text, expiry, reads and password — same code"]],
+    ["Custom domain for share links", ["bad", "Not included"], ["good", "1 domain — links on your own domain"]],
     ["QR code + share link", ["good", "Included"], ["good", "Included"]],
     ["Malware scanning (standard uploads)", ["good", "Included"], ["good", "Included"]],
     ["Manage or cancel", ["text", "Nothing to manage"], ["good", "Cancel anytime"]],
@@ -478,6 +480,11 @@ const proDetails = [
         title: "Send the link by email",
         desc: "Don't read a code out over the phone. From the result screen, send the link straight to any inbox — they tap it and they're in. Private-mode links can't be emailed (the key stays in the link), and the template carries nothing but your link.",
     },
+    {
+        icon: "globe",
+        title: "Your own domain for links",
+        desc: "Point a subdomain like links.yourcompany.com at TextShareNow and every share link you create is served from it — same encryption and auto-delete, but with your brand in the address bar. TLS is issued and renewed automatically. One domain included with Pro.",
+    },
 ];
 
 const activationSteps = [
@@ -526,6 +533,10 @@ const faqs = [
     {
         q: "Is there an API or MCP server?",
         a: "Yes. Pro includes a small HTTP API and an MCP server, so scripts and AI agents can create and receive shares without a browser. Send your license key as an Authorization: Bearer token, or install textsharenow-mcp with npx for Claude, opencode, Cursor, or any MCP client. The full guide, including endpoints, limits, and configuration examples, is on the API & MCP page.",
+    },
+    {
+        q: "Can I use my own domain for my links?",
+        a: "Yes — every Pro subscription (and every Lifetime license) includes one custom domain, such as links.yourcompany.com. Add a TXT record to prove ownership, point a CNAME at us, and we provision TLS automatically. New links you create will use your domain. Removing the domain never deletes your shares; they keep working on textsharenow.com.",
     },
     {
         q: "Can I manage shares after creating them?",

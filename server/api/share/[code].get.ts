@@ -26,6 +26,7 @@ import { P2_RE, P3_RE } from '~~/utils/hash'
 import { closeReceipt, recordReceiptRead } from '../../utils/receipts'
 import { notifyOnRead } from '../../utils/notify'
 import { decryptAtRest } from '../../utils/cipher'
+import { assertShareAllowedOnHost } from '../../utils/domains'
 import { logSecurityEvent } from '../../utils/securityLog'
 
 const KEY_PREFIX  = 'share:'
@@ -130,6 +131,9 @@ export default defineEventHandler(async (event) => {
   if (!raw) {
     throw createError({ statusCode: 404, message: 'Code not found or has expired.' })
   }
+
+  // Custom-domain jail: only shares bound to this host may resolve here.
+  await assertShareAllowedOnHost(event, code)
 
   const key = KEY_PREFIX + code
 

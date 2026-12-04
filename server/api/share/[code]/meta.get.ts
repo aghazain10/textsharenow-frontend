@@ -20,6 +20,7 @@ import {
   READS_PREFIX,
 } from '../../../utils/shareCode'
 import { decryptAtRest } from '../../../utils/cipher'
+import { assertShareAllowedOnHost } from '../../../utils/domains'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -38,6 +39,7 @@ export default defineEventHandler(async (event) => {
   if (!found) {
     throw createError({ statusCode: 404, message: 'Code not found or has expired.' })
   }
+  await assertShareAllowedOnHost(event, found.code)
 
   const payload = parseSharePayload(decryptAtRest(found.raw))
   const maxReads = payload && typeof payload.mr === 'number' ? payload.mr : 1

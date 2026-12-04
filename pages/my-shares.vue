@@ -44,6 +44,8 @@
                         </div>
                     </div>
 
+                    <DomainPanel />
+
                     <p v-if="error" class="mt-5 rounded-lg border border-bad/30 bg-bad/5 px-4 py-3 text-[14px] text-bad" role="alert">
                         {{ error }}
                     </p>

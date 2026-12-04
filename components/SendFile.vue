@@ -161,8 +161,10 @@ import { generateShareKey } from "~/utils/e2e.js";
 
 const config = useRuntimeConfig();
 import { trackEvent, trackLimitHit, PRO_FEATURES } from "~/composables/useAnalytics.js";
+import { useMyDomain } from "~/composables/useMyDomain.js";
 const API_URL = config.public.FILES_API_URL;
 const { isPro } = usePremium();
+const { ensureLoaded: ensureDomainLoaded } = useMyDomain();
 const { open: openProModal } = useProModal();
 
 const input = ref(null);
@@ -497,7 +499,10 @@ async function upload() {
         resultCount.value = count;
         resultEncrypted.value = !!shareKey;
         code.value = result.code;
-        qrUrl.value = `${window.location.origin}/r?${transfer ? "tcode" : "fcode"}=${result.code}${shareKey ? `#k=${shareKey}` : ""}`;
+        // Pro + active custom domain → links live on the customer's host.
+        const customHost = isPro.value ? await ensureDomainLoaded() : null;
+        const origin = customHost ? `https://${customHost}` : window.location.origin;
+        qrUrl.value = `${origin}/r?${transfer ? "tcode" : "fcode"}=${result.code}${shareKey ? `#k=${shareKey}` : ""}`;
         trackEvent("share_created", { kind: transfer ? "transfer" : "file", count, encrypted: !!shareKey, pro: isPro.value });
         $fetch(`${config.public.API_BASE}/api/file-share`, {
             method: "POST",
