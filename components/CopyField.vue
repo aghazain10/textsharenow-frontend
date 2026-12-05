@@ -27,9 +27,22 @@ let timer = null;
 
 async function copy() {
     try {
-        await navigator.clipboard?.writeText(props.value);
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(props.value);
+        } else {
+            // Older browsers / insecure contexts: fall back to a hidden textarea.
+            const el = document.createElement("textarea");
+            el.value = props.value;
+            el.setAttribute("readonly", "");
+            el.style.position = "fixed";
+            el.style.opacity = "0";
+            document.body.appendChild(el);
+            el.select();
+            document.execCommand("copy");
+            document.body.removeChild(el);
+        }
     } catch {
-        /* Clipboard can be unavailable (insecure context); the value is still selectable. */
+        /* Leave the value selectable if the browser refuses clipboard access. */
     }
     copied.value = true;
     clearTimeout(timer);

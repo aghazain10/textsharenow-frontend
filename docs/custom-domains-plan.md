@@ -121,7 +121,7 @@ server {
 
 - Remove/adjust the existing `default_server` semantics carefully — currently no default_server is declared, so nginx defaults to the first server block (`textsharenow.com` 308 redirect). The new catch-all must take precedence only for unknown Hosts; known names keep matching their explicit blocks. Set `default_server` on this new block only and leave the rest untouched, then `nginx -t && systemctl reload nginx`.
 - HTTP→HTTPS redirect for unknown hosts: add a matching `listen 80 default_server` block → 308 to `https://$host$request_uri` (mirrors existing style).
-- Do **not** serve `.well-known/acme-challenge` specially — we're not issuing on-box (SaaS mode).
+- Proxy `/.well-known/` to the app: Cloudflare validates each custom hostname over HTTP at `/.well-known/acme-challenge/<token>`, and our middleware serves that token from the domain record. Without this location, validation loops (the catch-all's `location /` would 302 it).
 
 ### 4.3 Nitro host awareness
 
@@ -268,7 +268,7 @@ Built and tested on **staging** (`textsharenow-staging`, `next.textsharenow.com`
 ### What was built
 
 - `server/middleware/host.ts` — host jail: unknown → 421 (dynamic routes), pending → 503 interstitial, suspended → 503 interstitial, active → only `/r`, hashed assets, and read-only share/transfer APIs (everything else 404/302→www). Security headers on custom hosts (noindex, Referrer-Policy, CSP without GA).
-- `server/utils/domains.ts` + `server/utils/cloudflare.ts` — domain registry in Redis (`domain:*`), TXT ownership check via DoH, optional Cloudflare-for-SaaS automation (HTTP validation served by our own middleware at `/.well-known/pki-validation/*` so customers only add a CNAME + one TXT).
+- `server/utils/domains.ts` + `server/utils/cloudflare.ts` — domain registry in Redis (`domain:*`), TXT ownership check via DoH, optional Cloudflare-for-SaaS automation (HTTP validation served by our own middleware at `/.well-known/acme-challenge/*` so customers only add one TXT + one CNAME; a third TXT is surfaced automatically only if Cloudflare falls back to TXT validation).
 - API (all Pro-gated): `GET/POST /api/pro/domain`, `POST /api/pro/domain/verify`, `POST /api/pro/domain/default`, `DELETE /api/pro/domain/[host]`, internal janitor `POST /api/internal/domains/tick` (license re-check; suspends lapsed domains; 30-day purge).
 - Shares created while a domain is the default get tagged (`domain:shares:<host>`); read endpoints refuse codes not bound to the requesting host; owners with an active domain as default get `url` in the create response (QR/email/copy all use it).
 - Client guard in `nuxt.config.ts` head script: on any non-main host, non-`/r` paths bounce to www before the app renders, and GA is disabled via `ga-disable-G-PXW7CX14YN`.
@@ -286,15 +286,16 @@ Built and tested on **staging** (`textsharenow-staging`, `next.textsharenow.com`
 
 ### Still required before launch (in order)
 
-1. **nginx catch-all** (approved? pending) — static prerendered pages bypass Nitro middleware, so only the edge can fully jail them. Proposed: new `server { listen 443 ssl default_server; server_name _; ... proxy to 127.0.0.1:3100 }` in a separate file, `nginx -t`, reload. Nothing else changes. Also add `X-Robots-Tag: noindex` there.
-2. **Cloudflare for SaaS**: enable Custom Hostnames on the zone; create fallback origin `custom.textsharenow.com` (A → 207.180.206.89, proxied); set Custom Origin override with SNI of a `*.textsharenow.com` name (our Origin CA cert won't match customer SNIs otherwise); add `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ZONE_ID` to prod `.env`.
-3. Set `CUSTOM_DOMAINS_ENABLED=1` + `INTERNAL_TICK_SECRET` in prod `.env`; add cron: `*/30 * * * * curl -fsS -X POST -H "X-Internal-Secret: $INTERNAL_TICK_SECRET" https://www.textsharenow.com/api/internal/domains/tick`.
-4. Merge branch → `deploy.sh` (prod). Staging deploys happen from `staging-builds/<ts>-feat-*` dirs (builder script kept at `/var/www/textsharenow/ecosystem.staging.config.cjs`); prod keeps using `ecosystem.config.cjs` + `deploy.sh` untouched.
-5. Rollback: remove `CUSTOM_DOMAINS_ENABLED` (everything 421/404s) or redeploy previous release.
+1. ~~nginx catch-all~~ **done (prod).** `/etc/nginx/sites-available/textsharenow-custom.conf` is the 443 catch-all (`server_name _ sni.textsharenow.com`); it proxies only `/.well-known/`, `/r`, `/_nuxt/`, the read-only share/transfer APIs and icons, and 302s everything else to www. Other vhosts untouched.
+2. ~~Cloudflare for SaaS~~ **done (prod).** Fallback origin `custom.textsharenow.com` (A → 207.180.206.89, proxied, Active); `sni.textsharenow.com` (DNS-only) is the per-hostname custom origin; `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ZONE_ID` in prod `.env`.
+3. ~~Enable + cron~~ **done (prod).** `CUSTOM_DOMAINS_ENABLED=1`, real `INTERNAL_TICK_SECRET`, cron every 30 min; the tick auto-advances pending domains and auto-activates once the edge certificate is live.
+4. ~~Merge + deploy~~ **done.** Feature lives on `main`; `deploy.sh` release pipeline.
+5. **Customer steps are now two DNS records only:** TXT `_tsn-verify.<host>` + CNAME `<host>` → `custom.textsharenow.com` (DNS-only). Cloudflare issues TLS over HTTP validation, so no `_acme-challenge` record is needed. The panel shows a third TXT row automatically only if a hostname was created with TXT validation.
+6. Rollback: remove `CUSTOM_DOMAINS_ENABLED` (everything 421/404s) or redeploy previous release.
 
 ### Known limits / accepted trade-offs
 - File bytes flow from `files.textsharenow.com`; if it enforces a CORS allowlist, custom hosts must be added there (or traffic proxied). Verify with a HAR once a real customer domain exists.
 - Transfer receipts (`/api/transfers/:code/open`) are open on custom hosts by design.
-- Static pages on custom hosts are client-redirected (not server-blocked) until #1 lands.
+- Static pages on custom hosts are blocked at the nginx catch-all (302→www) before they reach Nitro; the client guard is a second layer.
 - Suspended domains rely on the janitor (cron) to take effect within its interval.
 - `.env.staging` mirrors prod secrets; staging writes hit the same Upstash instance — test data must use `*.example.*` hosts and be purged after testing.
