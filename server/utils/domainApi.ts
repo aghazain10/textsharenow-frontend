@@ -24,6 +24,7 @@ export function publicDomain(d: {
   verifiedAt?: number
   activatedAt?: number
   suspendedAt?: number
+  cfValidation?: { txtName?: string; txtValue?: string } | null
   lastError?: string
 }, activeHost: string | null) {
   return {
@@ -31,6 +32,11 @@ export function publicDomain(d: {
     status: d.status,
     txtName: `_tsn-verify.${d.host}`,
     txtValue: `textsharenow-verify=${d.token}`,
+    // Only present when Cloudflare falls back to TXT domain control
+    // validation (e.g. a hostname added by hand in its dashboard). Our own
+    // hostnames use HTTP validation, so the customer adds just the CNAME.
+    certTxtName: d.cfValidation?.txtName ?? null,
+    certTxtValue: d.cfValidation?.txtValue ?? null,
     createdAt: d.createdAt,
     verifiedAt: d.verifiedAt ?? null,
     activatedAt: d.activatedAt ?? null,

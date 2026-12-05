@@ -23,6 +23,7 @@ import {
   createCustomHostname,
   findCustomHostname,
   getCustomHostname,
+  updateCustomHostnameValidation,
   deleteCustomHostname,
 } from './cloudflare'
 
@@ -40,7 +41,13 @@ export type DomainRecord = {
   activatedAt?: number
   suspendedAt?: number
   cfId?: string          // Cloudflare custom-hostname id
-  cfValidation?: { httpUrl?: string; path?: string; httpBody?: string } | null
+  cfValidation?: {
+    httpUrl?: string
+    path?: string
+    httpBody?: string
+    txtName?: string
+    txtValue?: string
+  } | null
   lastError?: string
   plan?: string | null
 }
@@ -308,6 +315,13 @@ export async function verifyAndProvision(config: UpstashConfig, host: string): P
         const existing = await findCustomHostname(record.host).catch(() => null)
         if (!existing) throw err
         created = existing
+        // Dashboard-created hostnames default to TXT validation. Switch to
+        // HTTP validation so the customer only needs the CNAME (no third
+        // DNS record), then re-read the fresh challenge details.
+        if (existing.sslMethod && existing.sslMethod !== 'http') {
+          await updateCustomHostnameValidation(existing.id).catch(() => {})
+          created = await getCustomHostname(existing.id).catch(() => created)
+        }
       }
       record.cfId = created.id
       record.cfValidation = created.verificationRecord || null

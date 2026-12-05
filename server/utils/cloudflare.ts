@@ -56,13 +56,23 @@ export type CustomHostnameStatus = {
   id: string
   status: string // pending | pending_validation | active | moved | deleted
   sslStatus?: string
-  verificationRecord?: { httpUrl?: string; httpBody?: string; path?: string } | null
+  sslMethod?: string
+  verificationRecord?: {
+    httpUrl?: string
+    httpBody?: string
+    path?: string
+    txtName?: string
+    txtValue?: string
+  } | null
 }
 
 /**
- * Parse the http-validation record out of a custom hostname response.
- * Cloudflare returns e.g. ssl.validation_records: [{ http_url, http_body }].
- * We keep just the path + body so the origin can answer the challenge.
+ * Parse the validation record out of a custom hostname response.
+ *
+ * HTTP validation (what we create) gives us `http_url` + `http_body`; the
+ * origin answers that path so no extra DNS record is needed. Hostnames added
+ * by hand in the Cloudflare dashboard often use TXT validation instead — in
+ * that case we surface the TXT name/value so the UI can show it.
  */
 function parseValidation(hostnameResult: any): CustomHostnameStatus['verificationRecord'] {
   const records = hostnameResult?.ssl?.validation_records
@@ -78,7 +88,23 @@ function parseValidation(hostnameResult: any): CustomHostnameStatus['verificatio
       }
     }
   }
+  const txt = records.find((rec: any) => rec?.txt_name && rec?.txt_value)
+  if (txt) return { txtName: String(txt.txt_name), txtValue: String(txt.txt_value) }
   return null
+}
+
+/**
+ * Switch a hostname to HTTP domain-control validation. Used when adopting a
+ * hostname that was created in the dashboard with TXT validation — it keeps
+ * the customer down to the single CNAME the UI promises.
+ */
+export async function updateCustomHostnameValidation(id: string): Promise<void> {
+  await cfFetch(`/custom_hostnames/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      ssl: { method: 'http', type: 'dv', settings: { min_tls_version: '1.2' } },
+    }),
+  })
 }
 
 /** Find an existing custom hostname (used to adopt hostnames added via the dashboard). */
@@ -91,6 +117,7 @@ export async function findCustomHostname(hostname: string): Promise<CustomHostna
     id: found.id,
     status: found.status || 'pending',
     sslStatus: found.ssl?.status,
+    sslMethod: found.ssl?.method,
     verificationRecord: parseValidation(found),
   }
 }
@@ -107,6 +134,7 @@ export async function createCustomHostname(hostname: string): Promise<CustomHost
     id: result.id,
     status: result.status || 'pending',
     sslStatus: result.ssl?.status,
+    sslMethod: result.ssl?.method,
     verificationRecord: parseValidation(result),
   }
 }
@@ -117,6 +145,7 @@ export async function getCustomHostname(id: string): Promise<CustomHostnameStatu
     id: result.id,
     status: result.status || 'pending',
     sslStatus: result.ssl?.status,
+    sslMethod: result.ssl?.method,
     verificationRecord: parseValidation(result),
   }
 }

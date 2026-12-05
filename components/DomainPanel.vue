@@ -44,52 +44,71 @@
         <!-- Pending: DNS instructions -->
         <template v-else-if="domain.status === 'pending_txt' || domain.status === 'pending_cert'">
             <div class="mt-4 rounded-lg border border-line bg-bg p-4">
-                <p class="text-[13px] font-medium text-ink">Two quick records at your DNS provider, then click <span class="font-semibold">Verify &amp; activate</span> below.</p>
+                <template v-if="domain.status === 'pending_txt'">
+                    <p class="text-[13px] font-medium text-ink">
+                        Add {{ domain.certTxtName ? "these three" : "these two" }} records at your DNS provider, then click
+                        <span class="font-semibold">Verify &amp; activate</span>.
+                    </p>
+                    <p class="mt-1 text-[12px] text-muted">Use the Copy buttons — the other fields at your DNS provider stay empty unless noted.</p>
 
-                <div class="mt-4 overflow-x-auto rounded-lg border border-line">
-                    <table class="w-full min-w-[540px] text-left text-[13px]" aria-label="DNS records to add">
-                        <thead>
-                            <tr class="border-b border-line bg-surface-2/60 text-[12px] uppercase tracking-[0.04em] text-muted">
-                                <th class="px-3 py-2 font-medium">Step</th>
-                                <th class="px-3 py-2 font-medium">Type</th>
-                                <th class="px-3 py-2 font-medium">Name / Host</th>
-                                <th class="px-3 py-2 font-medium">Value / Points to</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr class="border-b border-line">
-                                <td class="px-3 py-3 align-top"><span class="font-semibold text-ink">1</span><span class="block text-[11px] text-muted">prove ownership</span></td>
-                                <td class="px-3 py-3 align-top font-mono text-ink">TXT</td>
-                                <td class="px-3 py-3 align-top">
-                                    <code class="block break-all font-mono text-[12px] text-ink">{{ txtNameShort }}</code>
-                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(txtNameShort, 'txtname')">{{ copied === 'txtname' ? 'Copied ✓' : 'Copy' }}</button>
-                                </td>
-                                <td class="px-3 py-3 align-top">
-                                    <code class="block break-all font-mono text-[12px] text-ink">{{ domain.txtValue }}</code>
-                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(domain.txtValue, 'txtvalue')">{{ copied === 'txtvalue' ? 'Copied ✓' : 'Copy' }}</button>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td class="px-3 py-3 align-top"><span class="font-semibold text-ink">2</span><span class="block text-[11px] text-muted">send traffic to us</span></td>
-                                <td class="px-3 py-3 align-top font-mono text-ink">CNAME</td>
-                                <td class="px-3 py-3 align-top">
-                                    <code class="block break-all font-mono text-[12px] text-ink">{{ cnameNameShort }}</code>
-                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(cnameNameShort, 'cnamename')">{{ copied === 'cnamename' ? 'Copied ✓' : 'Copy' }}</button>
-                                </td>
-                                <td class="px-3 py-3 align-top">
-                                    <code class="block break-all font-mono text-[12px] text-ink">{{ cnameTarget }}</code>
-                                    <button type="button" class="mt-1 text-[12px] font-medium text-brand hover:underline" @click="copy(cnameTarget, 'cnamevalue')">{{ copied === 'cnamevalue' ? 'Copied ✓' : 'Copy' }}</button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                    <div class="mt-4 grid gap-3">
+                        <!-- Record 1: TXT ownership -->
+                        <div class="overflow-hidden rounded-lg border border-line">
+                            <div class="flex flex-wrap items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-2">
+                                <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-semibold text-bg">1</span>
+                                <span class="text-[12px] font-semibold uppercase tracking-[0.05em] text-ink">TXT</span>
+                                <span class="text-[12px] text-muted">proves you own the domain</span>
+                            </div>
+                            <div class="grid gap-3 p-3 sm:grid-cols-2">
+                                <CopyField label="Name / Host" :value="txtNameShort" />
+                                <CopyField label="Value / Content" :value="domain.txtValue" />
+                            </div>
+                        </div>
 
-                <div class="mt-3 grid gap-1.5 text-[12px] leading-relaxed text-muted">
-                    <p><span class="font-medium text-ink">Name/Host:</span> your DNS provider usually fills in the rest of the domain automatically — enter the name exactly as shown above, without your domain at the end.</p>
-                    <p><span class="font-medium text-ink">Cloudflare users:</span> set the CNAME's proxy status to <span class="font-medium text-ink">DNS only</span> (grey cloud), not Proxied (orange).</p>
-                    <p>DNS changes can take 5–30 minutes to appear. When both records are saved, come back and verify.</p>
-                </div>
+                        <!-- Record 2: CNAME -->
+                        <div class="overflow-hidden rounded-lg border border-line">
+                            <div class="flex flex-wrap items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-2">
+                                <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-semibold text-bg">2</span>
+                                <span class="text-[12px] font-semibold uppercase tracking-[0.05em] text-ink">CNAME</span>
+                                <span class="text-[12px] text-muted">sends your domain's traffic to us</span>
+                            </div>
+                            <div class="grid gap-3 p-3 sm:grid-cols-2">
+                                <CopyField label="Name / Host" :value="cnameNameShort" />
+                                <CopyField label="Value / Target" :value="cnameTarget" />
+                            </div>
+                        </div>
+
+                        <!-- Record 3: only when Cloudflare asks for TXT certificate validation -->
+                        <div v-if="domain.certTxtName" class="overflow-hidden rounded-lg border border-line">
+                            <div class="flex flex-wrap items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-2">
+                                <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-semibold text-bg">3</span>
+                                <span class="text-[12px] font-semibold uppercase tracking-[0.05em] text-ink">TXT</span>
+                                <span class="text-[12px] text-muted">lets us issue your HTTPS certificate</span>
+                            </div>
+                            <div class="grid gap-3 p-3 sm:grid-cols-2">
+                                <CopyField label="Name / Host" :value="certTxtNameShort" />
+                                <CopyField label="Value / Content" :value="domain.certTxtValue" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 grid gap-1.5 text-[12px] leading-relaxed text-muted">
+                        <p><span class="font-medium text-ink">Name / Host:</span> enter it exactly as shown. Most DNS providers automatically append the rest of your domain.</p>
+                        <p><span class="font-medium text-ink">Cloudflare users:</span> set record 2's proxy status to <span class="font-medium text-ink">DNS only</span> (grey cloud), not Proxied (orange).</p>
+                        <p v-if="domain.certTxtName"><span class="font-medium text-ink">Record 3</span> is only needed for certificate validation — add it alongside the other two.</p>
+                        <p>DNS changes can take 5–30 minutes to appear. When the records are saved, come back and verify.</p>
+                    </div>
+                </template>
+
+                <template v-else>
+                    <p class="flex items-center gap-2 text-[13px] font-medium text-ink">
+                        <span class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand/30 border-t-brand" aria-hidden="true" />
+                        DNS verified — your HTTPS certificate is being issued.
+                    </p>
+                    <p class="mt-1.5 text-[12px] leading-relaxed text-muted">
+                        No further action is needed. This usually takes under a minute; the domain activates automatically as soon as the certificate is ready.
+                    </p>
+                </template>
 
                 <p v-if="domain.lastError" class="mt-2 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-[12px] text-bad">{{ domain.lastError }}</p>
                 <p v-if="verifyMessage" class="mt-2 text-[13px] text-muted" role="status">{{ verifyMessage }}</p>
@@ -141,7 +160,6 @@ const saving = ref(false);
 const verifying = ref(false);
 const error = ref("");
 const verifyMessage = ref("");
-const copied = ref("");
 const input = ref("");
 const payload = ref(null);
 const hidden = ref(false);
@@ -163,6 +181,10 @@ const txtNameShort = computed(() => {
 });
 const cnameNameShort = computed(() => {
     const full = domain.value?.host || "";
+    return full.endsWith("." + registrable.value) ? full.slice(0, -(registrable.value.length + 1)) : full;
+});
+const certTxtNameShort = computed(() => {
+    const full = domain.value?.certTxtName || "";
     return full.endsWith("." + registrable.value) ? full.slice(0, -(registrable.value.length + 1)) : full;
 });
 
@@ -264,12 +286,5 @@ async function remove() {
     } catch (e) {
         error.value = e?.data?.message || "Couldn't remove the domain.";
     }
-}
-
-function copy(text, which) {
-    navigator.clipboard?.writeText(text).then(() => {
-        copied.value = which;
-        setTimeout(() => (copied.value = ""), 1500);
-    });
 }
 </script>
