@@ -89,11 +89,16 @@ export default defineEventHandler(async (event) => {
 
   const headers = baseSecurityHeaders()
 
-  // Let Cloudflare's HTTP validation fetch through on pending domains.
-  if (record?.cfValidation?.path && path === record.cfValidation.path) {
-    setResponseHeaders(event, { 'content-type': 'text/plain; charset=utf-8', ...headers })
-    setResponseStatus(event, 200)
-    return record.cfValidation.httpBody || ''
+  // Let Cloudflare's HTTP validation fetch through on pending domains. It can
+  // rotate challenge paths, so match against every record we know about.
+  const challenge = record?.cfValidation
+  if (challenge) {
+    const hit = challenge.entries?.find((entry) => entry.path === path)
+    if (hit || (challenge.path && path === challenge.path)) {
+      setResponseHeaders(event, { 'content-type': 'text/plain; charset=utf-8', ...headers })
+      setResponseStatus(event, 200)
+      return hit?.body || challenge.httpBody || ''
+    }
   }
 
   if (!record) {

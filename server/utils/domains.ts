@@ -45,6 +45,7 @@ export type DomainRecord = {
     httpUrl?: string
     path?: string
     httpBody?: string
+    entries?: Array<{ path: string; body: string }>
     txtName?: string
     txtValue?: string
   } | null

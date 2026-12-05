@@ -61,6 +61,8 @@ export type CustomHostnameStatus = {
     httpUrl?: string
     httpBody?: string
     path?: string
+    // Every HTTP challenge Cloudflare may fetch (it can rotate paths).
+    entries?: Array<{ path: string; body: string }>
     txtName?: string
     txtValue?: string
   } | null
@@ -77,17 +79,31 @@ export type CustomHostnameStatus = {
 function parseValidation(hostnameResult: any): CustomHostnameStatus['verificationRecord'] {
   const records = hostnameResult?.ssl?.validation_records
   if (!Array.isArray(records)) return null
+
+  const entries: Array<{ path: string; body: string }> = []
+  let first: { httpUrl: string; path?: string; body: string } | null = null
   for (const rec of records) {
     const httpUrl: string | undefined = rec?.http_url
-    if (httpUrl) {
-      try {
-        const url = new URL(httpUrl)
-        return { httpUrl, path: url.pathname, httpBody: String(rec?.http_body ?? rec?.txt_body ?? '') }
-      } catch {
-        return { httpUrl }
-      }
+    if (!httpUrl) continue
+    const body = String(rec?.http_body ?? rec?.txt_body ?? '')
+    let path: string | undefined
+    try {
+      path = new URL(httpUrl).pathname
+    } catch {
+      path = undefined
+    }
+    if (path) entries.push({ path, body })
+    if (!first) first = { httpUrl, path, body }
+  }
+  if (first) {
+    return {
+      httpUrl: first.httpUrl,
+      path: first.path,
+      httpBody: first.body,
+      entries,
     }
   }
+
   const txt = records.find((rec: any) => rec?.txt_name && rec?.txt_value)
   if (txt) return { txtName: String(txt.txt_name), txtValue: String(txt.txt_value) }
   return null
