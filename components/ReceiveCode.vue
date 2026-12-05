@@ -2,7 +2,7 @@
     <div>
         <form v-if="!result" class="rounded-lg border border-line px-4 py-8 text-center sm:px-8 sm:py-10" novalidate @submit.prevent="receive">
             <label for="code-input" class="text-[17px] font-semibold tracking-[-0.01em]">Enter the code from your other device</label>
-            <p class="mt-1 text-[14px] text-muted">Codes are 5 characters — or a custom code with Pro</p>
+            <p class="mt-1 text-[14px] text-muted">Codes are 5 characters<span data-custom-hide> — or a custom code with Pro</span></p>
 
             <div class="code-field relative mx-auto mt-6 w-fit" :class="{ error: !!error, shake }">
                 <div class="flex flex-wrap justify-center gap-1.5 sm:gap-2.5" aria-hidden="true">

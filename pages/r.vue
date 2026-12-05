@@ -1,16 +1,23 @@
 <template>
     <!-- Receive-only page: where QR codes land, and a quick page for people who only want to receive -->
-    <section class="relative isolate overflow-hidden px-4 pb-20 pt-12 sm:pt-16">
-        <div class="hero-grid absolute inset-0 -z-10" aria-hidden="true" />
-        <div class="mx-auto max-w-xl text-center">
+    <section class="receive-shell relative isolate flex flex-col overflow-hidden px-4 pb-20 pt-12 sm:pt-16">
+        <div data-custom-hide class="hero-grid absolute inset-0 -z-10" aria-hidden="true" />
+        <div data-custom-hide class="mx-auto max-w-xl text-center">
             <h1 class="text-[clamp(2.2rem,6vw,3.4rem)] font-bold leading-[1.05] tracking-[-0.045em]">Receive Text or Files</h1>
             <p class="mx-auto mt-4 max-w-[44ch] text-[17px] leading-relaxed text-muted">Type the 5-character code from your other device. Text is copied to your clipboard, single files download straight away, and multi-file transfers let you pick what you need.</p>
         </div>
-        <div class="tool-glow mx-auto mt-10 max-w-xl rounded-xl border border-line bg-surface p-3 sm:p-4">
+        <div class="receive-card tool-glow mx-auto mt-10 w-full max-w-xl rounded-xl border border-line bg-surface p-3 sm:p-4">
             <ReceiveCode :initial-code="code" :initial-kind="kind" />
         </div>
-        <p class="mx-auto mt-6 max-w-xl text-center text-[14px] text-muted">
+        <p data-custom-hide class="mx-auto mt-6 max-w-xl text-center text-[14px] text-muted">
             Want to send something instead? <NuxtLink to="/#tool" class="text-link">Open the full tool</NuxtLink>
+        </p>
+        <p data-custom-only class="mx-auto mt-7 max-w-xl text-center text-[12px] text-muted">
+            Powered by
+            <a
+                href="https://www.textsharenow.com"
+                class="font-medium text-ink underline decoration-line underline-offset-2 hover:decoration-ink"
+            >TextShareNow</a>
         </p>
     </section>
 </template>

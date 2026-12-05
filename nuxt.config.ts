@@ -128,7 +128,7 @@ export default defineNuxtConfig({
                 // server-side jail in server/middleware/host.ts.
                 {
                     innerHTML:
-                        '(function(){try{var h=(location.hostname||"").toLowerCase();var ok=["textsharenow.com","www.textsharenow.com","next.textsharenow.com","localhost","127.0.0.1"];if(ok.indexOf(h)!==-1)return;window["ga-disable-G-PXW7CX14YN"]=true;var p=location.pathname;var allow=p==="/r"||p.indexOf("/_nuxt/")===0||p.indexOf("/favicon")===0||p.indexOf("/apple-touch-icon")===0||p.indexOf("/android-chrome")===0||p.indexOf("/logo")===0;if(!allow)location.replace("https://www.textsharenow.com/");}catch(e){}})()',
+                        '(function(){try{var h=(location.hostname||"").toLowerCase();var ok=["textsharenow.com","www.textsharenow.com","next.textsharenow.com","localhost","127.0.0.1"];if(ok.indexOf(h)!==-1)return;document.documentElement.setAttribute("data-custom-host","1");window["ga-disable-G-PXW7CX14YN"]=true;var p=location.pathname;var allow=p==="/r"||p.indexOf("/_nuxt/")===0||p.indexOf("/favicon")===0||p.indexOf("/apple-touch-icon")===0||p.indexOf("/android-chrome")===0||p.indexOf("/logo")===0;if(!allow)location.replace("https://www.textsharenow.com/");}catch(e){}})()',
                     tagPosition: "head",
                 },
                 // Mediavine ad script — placed first for earlier execution (higher bids)

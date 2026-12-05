@@ -16,5 +16,9 @@
 <script setup>
 // Hydrate pro entitlement once per load — the signed session cookie decides.
 const { checkStatus } = usePremium();
-onMounted(() => checkStatus());
+onMounted(() => {
+    // Customer domains only serve the receive flow; /api/pro/* is jailed there.
+    if (document.documentElement.hasAttribute("data-custom-host")) return;
+    checkStatus();
+});
 </script>

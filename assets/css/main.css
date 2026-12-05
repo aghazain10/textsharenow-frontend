@@ -247,3 +247,19 @@ h1, h2, h3 { text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- Custom-domain receive page (branded links) ----------
+   nuxt.config's inline head script sets data-custom-host before first paint,
+   so the marketing chrome never flashes on a customer's domain. Only the
+   receive flow is reachable there (see server/middleware/host.ts). */
+[data-custom-only] { display: none; }
+html[data-custom-host] [data-site-chrome],
+html[data-custom-host] [data-custom-hide] { display: none !important; }
+html[data-custom-host] [data-custom-only] { display: block; }
+html[data-custom-host] .receive-shell {
+    justify-content: center;
+    min-height: 100dvh;
+    padding-top: clamp(2rem, 7vh, 4rem);
+    padding-bottom: 2rem;
+}
+html[data-custom-host] .receive-card { margin-top: 0; }

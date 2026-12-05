@@ -1,5 +1,5 @@
 <template>
-    <footer class="border-t border-line px-4">
+    <footer data-site-chrome class="border-t border-line px-4">
         <div class="mx-auto grid max-w-6xl gap-10 py-14 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
             <div>
                 <NuxtLink to="/" class="flex items-center gap-2 text-[16px] font-bold tracking-[-0.03em]">
