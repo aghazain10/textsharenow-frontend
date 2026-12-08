@@ -13,6 +13,20 @@ export async function requireDomainPro(event: any) {
   if (!resolved.pro || !resolved.licenseKey) {
     throw createError({ statusCode: 403, message: 'Custom domains are a Pro feature.' })
   }
+  // Workspace employees: members may see the domain list, but only owners and
+  // admins may mutate it. Solo Pro (no workspace) is unaffected.
+  if (resolved.plan === 'business' && resolved.role === 'member') {
+    throw createError({ statusCode: 403, message: 'Only workspace owners and admins can manage domains.' })
+  }
+  return resolved
+}
+
+/** Read-only variant for endpoints a plain member may call (domain list). */
+export async function requireDomainProRead(event: any) {
+  const resolved = await resolvePro(event)
+  if (!resolved.pro || !resolved.licenseKey) {
+    throw createError({ statusCode: 403, message: 'Custom domains are a Pro feature.' })
+  }
   return resolved
 }
 

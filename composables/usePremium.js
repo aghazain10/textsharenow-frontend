@@ -20,6 +20,8 @@ export function usePremium() {
     const renewalAt = useState("premium-renewal-at", () => null);
     const endsAt = useState("premium-ends-at", () => null);
     const email = useState("premium-email", () => null);
+    // Workspace (Business) — null for solo Pro and free users.
+    const workspace = useState("premium-workspace", () => null);
     // Auto-activation memory: set after successful activate, cleared after 30 days
     const activatedAt = useState("premium-activated-at", () => null);
 
@@ -28,6 +30,7 @@ export function usePremium() {
         renewalAt.value = data?.renewsAt || null;
         endsAt.value = data?.endsAt || null;
         email.value = data?.email || null;
+        workspace.value = data?.workspace || null;
     }
 
     // Fire `renewal_due` at most once per day per browser when the next
@@ -148,6 +151,7 @@ export function usePremium() {
         renewalAt,
         endsAt,
         email,
+        workspace,
         activatedAt,
         checkStatus,
         activate,

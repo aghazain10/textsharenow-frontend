@@ -18,6 +18,13 @@
                     exact-active-class="!text-ink"
                     title="Manage your Pro shares"
                 >Dashboard</NuxtLink>
+                <NuxtLink
+                    v-if="workspace"
+                    to="/team"
+                    class="nav-link"
+                    exact-active-class="!text-ink"
+                    :title="`Team — ${workspace.name}`"
+                >Team</NuxtLink>
                 <button
                     v-else
                     type="button"
@@ -57,6 +64,12 @@
                 class="nav-link block !py-2.5 !text-[15px] hover:!bg-surface-2"
                 exact-active-class="!text-ink"
             >Dashboard</NuxtLink>
+            <NuxtLink
+                v-if="workspace"
+                to="/team"
+                class="nav-link block !py-2.5 !text-[15px] hover:!bg-surface-2"
+                exact-active-class="!text-ink"
+            >Team</NuxtLink>
         </nav>
     </header>
 </template>
@@ -73,7 +86,7 @@ const LINKS = [
     { to: "/tools", label: "Free Tools" },
 ];
 
-const { isPro } = usePremium();
+const { isPro, workspace } = usePremium();
 const { open: openProModal } = useProModal();
 
 const open = ref(false);

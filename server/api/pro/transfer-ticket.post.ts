@@ -46,7 +46,7 @@ type TransferFile = {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({
       statusCode: 403,
@@ -174,6 +174,7 @@ export default defineEventHandler(async (event) => {
       ttl: expires,
       ea: Math.floor(Date.now() / 1000) + expires,
       ...(notify ? { notify: true } : {}),
+      ...(memberId ? { memberId } : {}),
     }),
   ])
   await reserveLedger(config, licenseKey, total, expires)

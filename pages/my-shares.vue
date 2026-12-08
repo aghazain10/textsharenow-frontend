@@ -1,9 +1,11 @@
 <template>
     <div>
         <PageHero
-            meta="Pro dashboard"
+            :meta="workspace ? `${workspace.name} · ${workspace.role}` : 'Pro dashboard'"
             title="My shares"
-            lead="Manage the text shares and multi-file transfers created with your Pro license. Edit a live link instead of sending a new one — change the text, extend the expiry, top up reads or remove the password. Open a private receipt for opens, reads and downloads, or delete it. No account needed — your license key is the credential."
+            :lead="workspace
+                ? 'Create and manage your text shares and multi-file transfers. Your links use the workspace’s domain, and only you and workspace admins can see their metadata — never their contents.'
+                : 'Manage the text shares and multi-file transfers created with your Pro license. Edit a live link instead of sending a new one — change the text, extend the expiry, top up reads or remove the password. Open a private receipt for opens, reads and downloads, or delete it. No account needed — your license key is the credential.'"
         />
 
         <section class="section">
@@ -44,7 +46,7 @@
                         </div>
                     </div>
 
-                    <DomainPanel />
+                    <DomainPanel v-if="workspace?.role !== 'member'" />
 
                     <p v-if="error" class="mt-5 rounded-lg border border-bad/30 bg-bad/5 px-4 py-3 text-[14px] text-bad" role="alert">
                         {{ error }}
@@ -317,7 +319,7 @@
                     <div class="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-[13px] text-muted">
                         <p>Text shares and transfers created with this license appear here. Single files ride the transfer flow and show up too now. Receipts store event times only and are kept for 90 days after a share closes. Private-mode keys live only in the full link — we do not store them, so copy the full link from the share screen; it cannot be recovered here.</p>
                         <button type="button" class="font-medium text-muted underline decoration-line underline-offset-4 hover:text-ink" @click="deactivatePro">
-                            Deactivate Pro on this device
+                            {{ workspace ? "Sign out of this workspace" : "Deactivate Pro on this device" }}
                         </button>
                     </div>
                 </template>
@@ -334,7 +336,7 @@ useSeo({
 });
 useHead({ meta: [{ name: "robots", content: "noindex, nofollow" }] });
 
-const { isPro, checked, checkStatus, deactivate } = usePremium();
+const { isPro, checked, checkStatus, deactivate, workspace } = usePremium();
 const { open: openProModal } = useProModal();
 
 const shares = ref([]);

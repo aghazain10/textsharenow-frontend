@@ -17,6 +17,7 @@ import { redisCommand } from '../../../utils/proStorage'
 import {
   TRANSFER_PENDING_PREFIX,
   TRANSFER_SUMMARY_PREFIX,
+  transferMemberOwnerKey,
   transferOwnerKey,
 } from '../../../utils/proTransfers'
 import { createTransferReceipt } from '../../../utils/receipts'
@@ -105,6 +106,10 @@ export default defineEventHandler(async (event) => {
     }),
   ])
   await redisCommand(config, ['SADD', transferOwnerKey(owner), code])
+  const memberId = typeof (pending as any).memberId === 'string' ? (pending as any).memberId : ''
+  if (memberId) {
+    await redisCommand(config, ['SADD', transferMemberOwnerKey(owner, memberId), code])
+  }
 
   // Best-effort: the receipt is what powers "did they download it?" in the
   // dashboard, but a Redis hiccup must never fail the upload registration.
@@ -117,6 +122,7 @@ export default defineEventHandler(async (event) => {
       fileCount: count,
       bytes,
       notify: pending.notify === true,
+      ...(memberId ? { memberId } : {}),
     })
   } catch {
     // Non-critical.

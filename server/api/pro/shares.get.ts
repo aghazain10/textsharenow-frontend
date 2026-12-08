@@ -38,6 +38,7 @@ import {
   upstashPipeline,
 } from '../../utils/shareCode'
 import {
+  transferMemberOwnerKey,
   transferOwnerKey,
   transferSummaryKey,
 } from '../../utils/proTransfers'
@@ -77,7 +78,7 @@ function headEventAt(raw: unknown): number | null {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId, role } = await resolvePro(event)
 
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to manage your shares.' })
@@ -94,9 +95,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const licHash = createHash('sha256').update(licenseKey.trim()).digest('hex')
-  const ownerKey = `share:owner:${licHash}`
+  // Plain members see only their own links; owners and admins see the workspace.
+  const mineOnly = !!memberId && role === 'member'
+  const ownerKey = mineOnly ? `share:member:${licHash}:${memberId}` : `share:owner:${licHash}`
   const customOwnerKey = `custom:owner:${licHash}`
-  const transferOwner = transferOwnerKey(licHash)
+  const transferOwner = mineOnly
+    ? transferMemberOwnerKey(licHash, memberId as string)
+    : transferOwnerKey(licHash)
 
   const [membersRes, customRes, transferRes, seenRes] = await Promise.all([
     upstash(config, ['SMEMBERS', ownerKey]),

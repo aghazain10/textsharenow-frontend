@@ -3,11 +3,11 @@
  * Your custom domains + plan allowance. Pro only.
  */
 import { getRequestConfig, listOwnerDomains, getActiveDomainForOwner, planDomainLimit, domainsEnabled } from '../../../utils/domains'
-import { requireDomainPro, licHash, publicDomain } from '../../../utils/domainApi'
+import { requireDomainProRead, licHash, publicDomain } from '../../../utils/domainApi'
 
 export default defineEventHandler(async (event) => {
   if (!domainsEnabled()) throw createError({ statusCode: 404, message: 'Not found' })
-  const { licenseKey, plan } = await requireDomainPro(event)
+  const { licenseKey, plan } = await requireDomainProRead(event)
   const config = getRequestConfig()
   const hash = licHash(licenseKey)
 

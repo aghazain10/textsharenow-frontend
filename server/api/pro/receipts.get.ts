@@ -19,7 +19,7 @@ const MAX_RECEIPTS = 100
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId, role } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to view receipts.' })
   }
@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 429, message: 'Too many requests. Please wait a moment.' })
   }
 
-  const receipts = await listReceipts(config, licenseHash(licenseKey), MAX_RECEIPTS)
+  const mineOnly = !!memberId && role === 'member'
+  const receipts = await listReceipts(config, licenseHash(licenseKey), MAX_RECEIPTS, mineOnly ? memberId : null)
   return { receipts }
 })

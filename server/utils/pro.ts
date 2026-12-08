@@ -8,7 +8,10 @@
  *    costs at most one Gumroad API call per day
  *  - isPro(event) checks cookie → cache → re-verifies on cache miss
  */
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import { signValue, unsignValue } from './session'
+import { resolveMemberAccess } from './team'
+
 
 const COOKIE = 'tsn_pro'
 const CACHE_TTL = 86400 // 24 h — one Gumroad verification per day per user
@@ -18,38 +21,6 @@ type Upstash = { UPSTASH_REDIS_REST_URL: string; UPSTASH_REDIS_REST_TOKEN: strin
 
 function sha256(str: string): string {
   return createHash('sha256').update(str).digest('hex')
-}
-
-// No secret in the repo: PRO_SECRET env if set, otherwise derived from the
-// Upstash token (stable per deployment). Fails closed when neither exists.
-function getSecret(config: any): string {
-  if (config.PRO_SECRET) return config.PRO_SECRET
-  if (config.UPSTASH_REDIS_REST_TOKEN) {
-    return sha256(`tsn-pro:${config.UPSTASH_REDIS_REST_TOKEN}`)
-  }
-  if (process.env.NODE_ENV !== 'production') return 'tsn-dev-insecure-secret'
-  return ''
-}
-
-function sign(value: string, secret: string): string {
-  const mac = createHmac('sha256', secret).update(value).digest('base64url')
-  return `${value}.${mac}`
-}
-
-function unsign(signed: string, secret: string): string | null {
-  const i = signed.lastIndexOf('.')
-  if (i <= 0) return null
-  const value = signed.slice(0, i)
-  const mac = signed.slice(i + 1)
-  const expected = createHmac('sha256', secret).update(value).digest('base64url')
-  try {
-    const a = Buffer.from(mac)
-    const b = Buffer.from(expected)
-    if (a.length !== b.length || !timingSafeEqual(a, b)) return null
-    return value
-  } catch {
-    return null
-  }
 }
 
 async function upstash<T = any>(config: Upstash, command: unknown[]): Promise<T> {
@@ -65,7 +36,7 @@ async function upstash<T = any>(config: Upstash, command: unknown[]): Promise<T>
   return res.json()
 }
 
-export type ProPlan = 'monthly' | 'annual' | 'lifetime'
+export type ProPlan = 'monthly' | 'annual' | 'lifetime' | 'business'
 
 /** Send S1 read/download notifications to the owner's Gumroad purchase mail. */
 const NOTIFY_PREFIX = 'pro:notify:'
@@ -128,7 +99,10 @@ function nextRenewal(purchase: any, plan: ProPlan | null): string | null {
   if (!created) return null
 
   const date = new Date(created)
-  const months = plan === 'annual' ? 12 : 1
+  // Prefer the purchase's own recurrence text: Business is a single plan that
+  // can be billed monthly or annually, so the plan name alone can't decide.
+  const recur = `${purchase.recurrence || ''} ${purchase.subscription_recurrence || ''} ${purchase.variants || ''}`.toLowerCase()
+  const months = /year|annual|yearly/.test(recur) || plan === 'annual' ? 12 : 1
   const now = Date.now()
   let guard = 0
   while (date.getTime() <= now && guard < 1200) {
@@ -138,8 +112,8 @@ function nextRenewal(purchase: any, plan: ProPlan | null): string | null {
   return date.toISOString()
 }
 
-function entitlementFrom(purchase: any): ProEntitlement {
-  const plan = detectPlan(purchase)
+function entitlementFrom(purchase: any, planHint?: ProPlan | null): ProEntitlement {
+  const plan = planHint ?? detectPlan(purchase)
   return {
     email: typeof purchase.email === 'string' ? purchase.email : undefined,
     plan,
@@ -149,8 +123,17 @@ function entitlementFrom(purchase: any): ProEntitlement {
   }
 }
 
-/** Verify a key against ONE Gumroad product (membership or lifetime). */
-async function verifyAgainstProduct(productId: string, licenseKey: string): Promise<LicenseCheck> {
+/**
+ * Verify a key against ONE Gumroad product (membership, lifetime, or
+ * Business). `planHint` wins over price heuristics: Business is one flat plan
+ * billed monthly or annually, and a $30/mo key would otherwise be mistaken
+ * for an annual plan by the legacy `>= $20` price rule.
+ */
+async function verifyAgainstProduct(
+  productId: string,
+  licenseKey: string,
+  planHint?: ProPlan,
+): Promise<LicenseCheck> {
   const config = useRuntimeConfig()
 
   try {
@@ -181,7 +164,7 @@ async function verifyAgainstProduct(productId: string, licenseKey: string): Prom
       return { valid: false, networkError: false, message: 'This subscription is cancelled or past due.' }
     }
 
-    return { valid: true, ...entitlementFrom(p) }
+    return { valid: true, ...entitlementFrom(p, planHint) }
   } catch {
     return { valid: false, networkError: true, message: 'Could not reach the license server. Please try again.' }
   }
@@ -192,14 +175,29 @@ async function verifyAgainstProduct(productId: string, licenseKey: string): Prom
  * Distinguishes a definitive "invalid" answer from a network failure so
  * callers can fail closed on the former and keep the session on the latter.
  *
- * A key may belong to either product:
- *   1. TextShareNow Pro membership (monthly/annual subscription) — GUMROAD_PRODUCT_ID
- *   2. TextShareNow Pro — Lifetime (one-time) — GUMROAD_LIFETIME_PRODUCT_ID (optional)
- * The membership is tried first so existing customers are unaffected; lifetime
- * wins only when the membership says the key is a no-go.
+ * A key may belong to any of these products, tried in order:
+ *   1. TextShareNow Business — monthly  — GUMROAD_BUSINESS_MONTHLY_ID
+ *   2. TextShareNow Business — annual   — GUMROAD_BUSINESS_ANNUAL_ID
+ *   3. TextShareNow Pro membership      — GUMROAD_PRODUCT_ID
+ *   4. TextShareNow Pro — Lifetime      — GUMROAD_LIFETIME_PRODUCT_ID (optional)
+ *
+ * Business is tried first so a Business key costs one Gumroad call instead of
+ * three; a key only ever belongs to one product, so order is harmless for Pro.
  */
 export async function verifyGumroadLicense(licenseKey: string): Promise<LicenseCheck> {
   const config = useRuntimeConfig()
+
+  const businessMonthlyId = String(config.GUMROAD_BUSINESS_MONTHLY_ID || '')
+  if (businessMonthlyId) {
+    const business = await verifyAgainstProduct(businessMonthlyId, licenseKey, 'business')
+    if (business.valid || business.networkError) return business
+  }
+
+  const businessAnnualId = String(config.GUMROAD_BUSINESS_ANNUAL_ID || '')
+  if (businessAnnualId && businessAnnualId !== businessMonthlyId) {
+    const business = await verifyAgainstProduct(businessAnnualId, licenseKey, 'business')
+    if (business.valid || business.networkError) return business
+  }
 
   const membershipId = String(config.GUMROAD_PRODUCT_ID || '')
   const membership = await verifyAgainstProduct(membershipId, licenseKey)
@@ -267,11 +265,11 @@ async function writeCache(config: Upstash, licenseKey: string, entitlement: ProE
 /** Store the verified key in an httpOnly signed cookie + prime the cache. */
 export async function setProSession(event: any, licenseKey: string, entitlement: ProEntitlement = {}): Promise<void> {
   const config = useRuntimeConfig()
-  const secret = getSecret(config)
-  if (!secret) {
+  const signed = signValue(licenseKey.trim())
+  if (!signed) {
     throw createError({ statusCode: 503, message: 'Pro sessions are not configured on this server.' })
   }
-  setCookie(event, COOKIE, sign(licenseKey.trim(), secret), {
+  setCookie(event, COOKIE, signed, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
@@ -287,12 +285,9 @@ export function clearProSession(event: any): void {
 }
 
 function readSessionLicense(event: any): string | null {
-  const config = useRuntimeConfig()
-  const secret = getSecret(config)
-  if (!secret) return null
   const cookie = getCookie(event, COOKIE)
   if (!cookie) return null
-  return unsign(cookie, secret)
+  return unsignValue(cookie)
 }
 
 /** The Pro license key bound to this session, if any (no verification). */
@@ -392,7 +387,12 @@ async function allowGumroadVerify(config: any, event: any): Promise<boolean> {
 export type ProResolution = {
   pro: boolean
   licenseKey: string | null
-  via: 'bearer' | 'cookie' | null
+  via: 'bearer' | 'cookie' | 'member' | null
+  /** Workspace the request belongs to, when the caller is an owner/member. */
+  wsId?: string
+  wsName?: string
+  memberId?: string
+  role?: 'owner' | 'admin' | 'member'
 } & ProEntitlement
 
 export async function resolvePro(event: any): Promise<ProResolution> {
@@ -418,6 +418,28 @@ export async function resolvePro(event: any): Promise<ProResolution> {
       return { pro: true, licenseKey: bearerKey, via: 'bearer', ...entitlement }
     }
     return { pro: false, licenseKey: null, via: 'bearer' }
+  }
+
+  // Workspace employee session — resolves to the workspace's license key so
+  // every existing licence-scoped store (shares, receipts, domains, storage)
+  // becomes workspace-scoped without touching those endpoints.
+  const member = await resolveMemberAccess(event)
+  if (member) {
+    const { workspace } = member
+    const graceActive = workspace.status === 'grace' && (workspace.graceUntil || 0) > Date.now()
+    const base: ProResolution = {
+      pro: workspace.status === 'active' || graceActive,
+      licenseKey: workspace.status === 'active' || graceActive ? member.licenseKey : null,
+      via: 'member',
+      plan: 'business',
+      renewsAt: workspace.renewsAt ?? null,
+      endsAt: workspace.endsAt ?? null,
+      wsId: workspace.id,
+      wsName: workspace.name,
+      memberId: member.member.id,
+      role: member.member.role,
+    }
+    return base
   }
 
   const cookieKey = readSessionLicense(event)
