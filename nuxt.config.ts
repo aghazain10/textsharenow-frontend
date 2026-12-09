@@ -73,6 +73,8 @@ export default defineNuxtConfig({
             PRO_URL: process.env.NUXT_PUBLIC_PRO_URL || "https://textsharenow.gumroad.com/l/pro",
             // Gumroad checkout page for the one-time Lifetime product.
             PRO_LIFETIME_URL: process.env.NUXT_PUBLIC_PRO_LIFETIME_URL || "https://textsharenow.gumroad.com/l/almip",
+            // Gumroad checkout page for the Business (team workspace) membership.
+            BUSINESS_URL: process.env.NUXT_PUBLIC_BUSINESS_URL || "https://textsharenow.gumroad.com/l/business",
             // Where /api/share and /api/stats live. Empty = this same server (production).
             // Set NUXT_PUBLIC_API_BASE=https://www.textsharenow.com locally to test against the live API.
             API_BASE: process.env.NUXT_PUBLIC_API_BASE || "",

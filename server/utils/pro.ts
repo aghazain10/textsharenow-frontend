@@ -407,7 +407,7 @@ async function applyBusinessCheck(
 }
 
 /** Definitive invalid answer: suspend the workspace and drop the stale cache. */
-async function suspendForLicense(licenseKey: string): Promise<void> {
+export async function suspendForLicense(licenseKey: string): Promise<void> {
   try {
     const workspace = await workspaceForLicense(licenseKey)
     if (!workspace) return

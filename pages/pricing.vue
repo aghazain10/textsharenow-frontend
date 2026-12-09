@@ -37,8 +37,8 @@
         <section class="section" aria-labelledby="plans-title">
             <div class="wrap">
                 <div class="max-w-2xl">
-                    <h2 id="plans-title" class="section-title">Two Plans, One Tool</h2>
-                    <p class="section-lead">Everything is usable without an account. Pro is an optional upgrade for people who need bigger limits — the free plan is not going anywhere.</p>
+                    <h2 id="plans-title" class="section-title">Free, Pro, or Business</h2>
+                    <p class="section-lead">Everything is usable without an account. Pro raises the limits for one person; Business gives a whole company one shared workspace. The free plan is not going anywhere.</p>
                 </div>
 
                 <div class="mt-12 grid gap-5 lg:grid-cols-2">
@@ -100,6 +100,31 @@
                             Already have a license key? Activate it
                         </button>
                     </article>
+                </div>
+
+                <!-- Business: one workspace for a whole company -->
+                <div class="mt-6 grid gap-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <TsnIcon name="users" class="h-5 w-5 text-brand" stroke="1.8" />
+                            <p class="text-[16px] font-semibold text-ink">TextShareNow Business</p>
+                            <span class="rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-semibold text-muted">For teams</span>
+                        </div>
+                        <p class="mt-2 max-w-[62ch] text-[14px] leading-relaxed text-muted">
+                            One workspace for your company: up to 100 members, five custom domains, white-label links,
+                            Owner/Admin/Member roles and a metadata-only audit trail. Everyone gets a Pro-level account
+                            without sharing the license key — and members only ever see their own shares.
+                        </p>
+                        <p class="mt-2 text-[13px] text-muted">$30/month or $300/year (two months free) · 7-day free trial · No refunds after the trial</p>
+                    </div>
+                    <div class="flex flex-col items-start gap-2.5 justify-self-start lg:justify-self-end">
+                        <p class="flex items-baseline gap-2">
+                            <span class="text-[36px] font-bold leading-none tracking-[-0.04em] text-ink">$30</span>
+                            <span class="text-[14px] text-muted">/ month</span>
+                        </p>
+                        <a :href="businessHref('monthly')" class="btn-primary" @click="onBusinessCta('monthly')">Start monthly trial</a>
+                        <a :href="businessHref('annual')" class="btn-ghost" @click="onBusinessCta('annual')">Annual trial — $300/yr</a>
+                    </div>
                 </div>
 
                 <!-- Lifetime deal: one-time digital product, separate from the subscription -->
@@ -306,7 +331,7 @@
 </template>
 
 <script setup>
-import { proCheckoutPath } from "~/utils/checkout.js";
+import { proCheckoutPath, businessCheckoutUrl } from "~/utils/checkout.js";
 import { trackProEvent } from "~/composables/useProTracking.js";
 
 useSeo({
@@ -343,6 +368,20 @@ const lifetimeCheckoutPath = (location) => proCheckoutPath({ plan: "lifetime", l
 const onLifetimeCta = (location) => {
     trackProEvent("pro_cta_click", { location, plan: "lifetime" });
     trackProEvent("checkout_started", { location, plan: "lifetime" });
+};
+
+// Business is one Gumroad membership with monthly and yearly enabled; the
+// `yearly=true` query picks the annual price. Links go straight to Gumroad.
+const runtimeConfig = useRuntimeConfig();
+const businessHref = (cadence) =>
+    businessCheckoutUrl({
+        base: runtimeConfig.public.BUSINESS_URL,
+        cadence,
+        location: "business_card",
+    });
+const onBusinessCta = (cadence) => {
+    trackProEvent("pro_cta_click", { location: "business_card", plan: `business_${cadence}` });
+    trackProEvent("checkout_started", { location: "business_card", plan: `business_${cadence}` });
 };
 
 function onFaqToggle(index, event) {
@@ -501,6 +540,10 @@ const faqs = [
     {
         q: "Is there a lifetime option?",
         a: "Yes. TextShareNow Pro — Lifetime is a one-time $29 purchase for the exact same Pro feature set — 100,000 characters, 100 MB files, multi-reads, receipts, email notifications, edit-my-link, My Shares and the API — that never renews and never expires. Limited to the first 20 keys. Your existing subscription keeps working if you have one; the lifetime key works the same way, so new customers can choose either.",
+    },
+    {
+        q: "What is TextShareNow Business?",
+        a: "Business is the team plan: one workspace for your company with up to 100 members, five custom domains, white-label receive pages, Owner/Admin/Member roles and a metadata-only audit trail, for a flat $30/month or $300/year. Each member gets a Pro-level account without ever seeing the workspace license key, and members only ever see their own shares and receipts. It starts with a 7-day free trial; there are no refunds once the trial converts.",
     },
     {
         q: "How much does TextShareNow Pro cost?",

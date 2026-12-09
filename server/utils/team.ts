@@ -128,7 +128,13 @@ export async function getWorkspace(wsId: string): Promise<Workspace | null> {
 }
 
 export async function workspaceForLicense(licenseKey: string): Promise<Workspace | null> {
-  const wsId = await cmd(['GET', wsByLicKey(licenseHash(licenseKey))])
+  return workspaceForLicenseHash(licenseHash(licenseKey))
+}
+
+/** Workspace owning a license hash (sha256 of the key) — no key needed. */
+export async function workspaceForLicenseHash(hash: string): Promise<Workspace | null> {
+  if (!hash) return null
+  const wsId = await cmd(['GET', wsByLicKey(hash)])
   if (typeof wsId !== 'string' || !wsId) return null
   return getWorkspace(wsId)
 }

@@ -22,8 +22,8 @@ import { PRO_MAX_FILE, FILE_TTLS, FILE_TICKET_TTL } from '~~/utils/premium'
 import { isBlockedFile } from '~~/utils/filePolicy'
 import { resolvePro } from '../../utils/pro'
 import {
-  LIVE_FILE_LIMIT,
-  STORAGE_CAP,
+  planLiveFiles,
+  planStorageCap,
   readLedger,
   reserveLedger,
   redisCommand,
@@ -32,10 +32,12 @@ import {
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
 
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, plan } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required for this upload. Activate your license key to continue.' })
   }
+  const storageCap = planStorageCap(plan)
+  const liveFileLimit = planLiveFiles(plan)
 
   // Rate limit — 10 ticket mints per minute per IP
   const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
@@ -71,16 +73,16 @@ export default defineEventHandler(async (event) => {
 
   const ledger = await readLedger(config, licenseKey)
   if (ledger) {
-    if (ledger.liveCount >= LIVE_FILE_LIMIT) {
+    if (ledger.liveCount >= liveFileLimit) {
       throw createError({
         statusCode: 422,
-        message: `You already have ${LIVE_FILE_LIMIT} live file shares. Wait for some to expire before uploading more.`,
+        message: `You already have ${liveFileLimit} live file shares. Wait for some to expire before uploading more.`,
       })
     }
-    if (ledger.liveBytes + size > STORAGE_CAP) {
+    if (ledger.liveBytes + size > storageCap) {
       throw createError({
         statusCode: 422,
-        message: 'Pro storage limit reached (2 GB of live uploads). Wait for older files to expire, or delete them by downloading once.',
+        message: `Storage limit reached (${Math.round(storageCap / 1073741824)} GB of live uploads). Wait for older files to expire, or delete them by downloading once.`,
       })
     }
   }
