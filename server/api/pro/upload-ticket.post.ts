@@ -33,7 +33,7 @@ import {
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
 
-  const { pro, licenseKey, plan } = await resolvePro(event)
+  const { pro, licenseKey, plan, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required for this upload. Activate your license key to continue.' })
   }
