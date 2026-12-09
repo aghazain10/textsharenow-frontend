@@ -10,7 +10,14 @@
  */
 import { createHash } from 'node:crypto'
 import { signValue, unsignValue } from './session'
-import { resolveMemberAccess } from './team'
+import {
+  audit,
+  resolveMemberAccess,
+  updateWorkspace,
+  workspaceForLicense,
+  type Workspace,
+  type WorkspaceStatus,
+} from './team'
 
 
 const COOKIE = 'tsn_pro'
@@ -42,6 +49,14 @@ export type ProPlan = 'monthly' | 'annual' | 'lifetime' | 'business'
 const NOTIFY_PREFIX = 'pro:notify:'
 const NOTIFY_TTL = 60 * 60 * 24 * 30 // 30 days, refreshed on every verify
 
+/**
+ * Short negative cache for definitively invalid keys. A suspended Business
+ * owner keeps their cookie so the UI can explain the lapse, but we must not
+ * call Gumroad on every page load while it stays invalid.
+ */
+const BLOCKED_PREFIX = 'pro:blocked:'
+const BLOCKED_TTL = 60 * 15
+
 /** Everything we know about a verified purchase, cached alongside the key. */
 export type ProEntitlement = {
   email?: string
@@ -63,6 +78,13 @@ function isoDate(value: unknown): string | null {
   if (!value) return null
   const date = new Date(String(value))
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
+
+/** True when an ISO timestamp exists and is at or before now. */
+function isPastIso(value?: string | null): boolean {
+  if (!value) return false
+  const at = Date.parse(value)
+  return Number.isFinite(at) && at <= Date.now()
 }
 
 export function detectPlan(purchase: any): ProPlan | null {
@@ -163,6 +185,11 @@ async function verifyAgainstProduct(
     if (p.subscription_cancelled_at || p.subscription_failed_at) {
       return { valid: false, networkError: false, message: 'This subscription is cancelled or past due.' }
     }
+    // A subscription that has actually ended is invalid. A future
+    // `subscription_ended_at` means access continues until that date.
+    if (isPastIso(isoDate(p.subscription_ended_at))) {
+      return { valid: false, networkError: false, message: 'This subscription has ended.' }
+    }
 
     return { valid: true, ...entitlementFrom(p, planHint) }
   } catch {
@@ -227,6 +254,31 @@ function cacheKey(licenseKey: string): string {
   return `pro:lic:${sha256(licenseKey.trim())}`
 }
 
+function blockedKey(licenseKey: string): string {
+  return BLOCKED_PREFIX + sha256(licenseKey.trim())
+}
+
+async function isBlocked(config: Upstash, licenseKey: string): Promise<boolean> {
+  try {
+    const res = await upstash<{ result: number }>(config, ['EXISTS', blockedKey(licenseKey)])
+    return Number(res.result) === 1
+  } catch {
+    return false
+  }
+}
+
+async function markBlocked(config: Upstash, licenseKey: string): Promise<void> {
+  try {
+    await upstash(config, ['SET', blockedKey(licenseKey), '1', 'EX', String(BLOCKED_TTL)])
+  } catch {}
+}
+
+async function clearBlocked(config: Upstash, licenseKey: string): Promise<void> {
+  try {
+    await upstash(config, ['DEL', blockedKey(licenseKey)])
+  } catch {}
+}
+
 type CachedEntitlement = { hit: true } & ProEntitlement
 
 async function readCache(config: Upstash, licenseKey: string): Promise<CachedEntitlement | { hit: false }> {
@@ -257,9 +309,14 @@ async function persistNotifyEmail(config: Upstash, licenseKey: string, email?: s
 }
 
 async function writeCache(config: Upstash, licenseKey: string, entitlement: ProEntitlement = {}): Promise<void> {
+  // Business trials convert after 7 days and cancellations end on a date, so
+  // re-check Business far more often than solo Pro (1 h vs 24 h).
+  const ttl = entitlement.plan === 'business' ? 60 * 60 : CACHE_TTL
   try {
-    await upstash(config, ['SETEX', cacheKey(licenseKey), CACHE_TTL, JSON.stringify(entitlement)])
+    await upstash(config, ['SETEX', cacheKey(licenseKey), ttl, JSON.stringify(entitlement)])
   } catch {}
+  // A fresh valid answer clears any suspension short-circuit.
+  await clearBlocked(config, licenseKey)
 }
 
 /** Store the verified key in an httpOnly signed cookie + prime the cache. */
@@ -315,6 +372,125 @@ function checkEntitlement(check: Extract<LicenseCheck, { valid: true }>): ProEnt
   }
 }
 
+/** A cached entitlement whose access end date has passed is no longer valid. */
+function expiredEntitlement(ent: ProEntitlement): boolean {
+  return isPastIso(ent.endsAt)
+}
+
+// ── Workspace billing state (Business only) ─────────────────────────────────
+
+const WORKSPACE_RECHECK = 60 * 15 // one Gumroad check per workspace per 15 min
+
+/** Apply a valid Business check to its workspace: active, renewal, end date. */
+async function applyBusinessCheck(
+  workspace: Workspace,
+  check: Extract<LicenseCheck, { valid: true }>,
+): Promise<Workspace> {
+  const now = Math.floor(Date.now() / 1000)
+  const endsAt = check.endsAt ?? null
+  const renewsAt = check.renewsAt ?? null
+  const status: WorkspaceStatus = isPastIso(endsAt) ? 'suspended' : 'active'
+  const changed = workspace.status !== status
+  try {
+    const updated = await updateWorkspace(workspace.id, {
+      status,
+      renewsAt,
+      endsAt,
+      licCheckedAt: now,
+    })
+    if (changed) {
+      await audit(workspace.id, {
+        e: status === 'active' ? 'workspace.reactivated' : 'workspace.suspended',
+        actor: null,
+        meta: { reason: status === 'active' ? 'billing_active' : 'subscription_ended' },
+      })
+    }
+    return updated || workspace
+  } catch {
+    return workspace
+  }
+}
+
+/** Definitive invalid answer: suspend the workspace and drop the stale cache. */
+async function suspendForLicense(licenseKey: string): Promise<void> {
+  try {
+    const workspace = await workspaceForLicense(licenseKey)
+    if (!workspace) return
+    if (workspace.status !== 'suspended') {
+      await updateWorkspace(workspace.id, {
+        status: 'suspended',
+        licCheckedAt: Math.floor(Date.now() / 1000),
+      })
+      await audit(workspace.id, {
+        e: 'workspace.suspended',
+        actor: null,
+        meta: { reason: 'billing_lapsed' },
+      })
+    }
+    const config = useRuntimeConfig()
+    try {
+      await upstash(config, ['DEL', cacheKey(licenseKey)])
+    } catch {}
+    await markBlocked(config, licenseKey)
+  } catch {
+    // Suspension is best-effort; the verifier still returns pro:false.
+  }
+}
+
+/**
+ * Called from activation: a re-subscribed owner must bring the workspace back
+ * online immediately instead of waiting for the next cache miss.
+ */
+export async function activateWorkspaceForLicense(
+  licenseKey: string,
+  check: Extract<LicenseCheck, { valid: true }>,
+): Promise<void> {
+  if (check.plan !== 'business') return
+  try {
+    const workspace = await workspaceForLicense(licenseKey)
+    if (workspace) await applyBusinessCheck(workspace, check)
+  } catch {}
+}
+
+async function touchWorkspaceCheck(workspace: Workspace): Promise<void> {
+  try {
+    await updateWorkspace(workspace.id, { licCheckedAt: Math.floor(Date.now() / 1000) })
+  } catch {}
+}
+
+/**
+ * Throttled billing check for employee requests. Members never talk to
+ * Gumroad themselves, so without this a lapsed workspace would keep working
+ * until the owner happened to visit. At most one check per 15 minutes.
+ */
+async function recheckWorkspace(
+  workspace: Workspace,
+  licenseKey: string,
+  event: any,
+): Promise<Workspace> {
+  if (workspace.status === 'suspended') return workspace
+  const now = Math.floor(Date.now() / 1000)
+  if (now - Number(workspace.licCheckedAt || 0) < WORKSPACE_RECHECK) return workspace
+
+  const config = useRuntimeConfig()
+  if (!(await allowGumroadVerify(config, event))) {
+    await touchWorkspaceCheck(workspace)
+    return workspace
+  }
+
+  const check = await verifyGumroadLicense(licenseKey)
+  if (check.valid) {
+    return check.plan === 'business' ? applyBusinessCheck(workspace, check) : workspace
+  }
+  if (check.networkError) {
+    // Fail open: an outage must never lock a paying team out.
+    await touchWorkspaceCheck(workspace)
+    return workspace
+  }
+  await suspendForLicense(licenseKey)
+  return (await workspaceForLicense(licenseKey)) || workspace
+}
+
 /** a***@example.com — enough for a receipt confirmation, not a PII dump. */
 export function maskEmail(email?: string | null): string | null {
   if (!email || typeof email !== 'string') return null
@@ -332,7 +508,7 @@ export async function isPro(event: any): Promise<boolean> {
   if (!licenseKey) return false
 
   const cached = await readCache(config, licenseKey)
-  if (cached.hit) return true
+  if (cached.hit && !expiredEntitlement(cachedEntitlement(cached))) return true
 
   // Cache miss (or >24h since last check) — re-verify with Gumroad.
   const check = await verifyGumroadLicense(licenseKey)
@@ -391,6 +567,7 @@ export type ProResolution = {
   /** Workspace the request belongs to, when the caller is an owner/member. */
   wsId?: string
   wsName?: string
+  wsStatus?: WorkspaceStatus
   memberId?: string
   role?: 'owner' | 'admin' | 'member'
 } & ProEntitlement
@@ -401,7 +578,15 @@ export async function resolvePro(event: any): Promise<ProResolution> {
 
   if (bearerKey) {
     const cached = await readCache(config, bearerKey)
-    if (cached.hit) {
+    if (cached.hit && !expiredEntitlement(cachedEntitlement(cached))) {
+      // A member-triggered check may have suspended the workspace since this
+      // cache entry was written; don't let the owner stay "active" in the UI.
+      if (cached.plan === 'business') {
+        const workspace = await workspaceForLicense(bearerKey).catch(() => null)
+        if (workspace?.status === 'suspended') {
+          return { pro: false, licenseKey: null, via: 'bearer' }
+        }
+      }
       await persistNotifyEmail(config, bearerKey, cached.email)
       return { pro: true, licenseKey: bearerKey, via: 'bearer', ...cachedEntitlement(cached) }
     }
@@ -415,8 +600,15 @@ export async function resolvePro(event: any): Promise<ProResolution> {
       const entitlement = checkEntitlement(check)
       await writeCache(config, bearerKey, entitlement)
       await persistNotifyEmail(config, bearerKey, entitlement.email)
+      if (check.plan === 'business') {
+        const workspace = await workspaceForLicense(bearerKey)
+        if (workspace) await applyBusinessCheck(workspace, check)
+      }
       return { pro: true, licenseKey: bearerKey, via: 'bearer', ...entitlement }
     }
+    // Definitive invalid answer (not a Gumroad outage): if this key owns a
+    // workspace, suspend it so employees lose access too.
+    if (!check.networkError) await suspendForLicense(bearerKey)
     return { pro: false, licenseKey: null, via: 'bearer' }
   }
 
@@ -425,17 +617,20 @@ export async function resolvePro(event: any): Promise<ProResolution> {
   // becomes workspace-scoped without touching those endpoints.
   const member = await resolveMemberAccess(event)
   if (member) {
-    const { workspace } = member
+    const workspace = await recheckWorkspace(member.workspace, member.licenseKey, event)
     const graceActive = workspace.status === 'grace' && (workspace.graceUntil || 0) > Date.now()
+    const expired = isPastIso(workspace.endsAt)
+    const allowed = !expired && (workspace.status === 'active' || graceActive)
     const base: ProResolution = {
-      pro: workspace.status === 'active' || graceActive,
-      licenseKey: workspace.status === 'active' || graceActive ? member.licenseKey : null,
+      pro: allowed,
+      licenseKey: allowed ? member.licenseKey : null,
       via: 'member',
       plan: 'business',
       renewsAt: workspace.renewsAt ?? null,
       endsAt: workspace.endsAt ?? null,
       wsId: workspace.id,
       wsName: workspace.name,
+      wsStatus: workspace.status,
       memberId: member.member.id,
       role: member.member.role,
     }
@@ -446,9 +641,44 @@ export async function resolvePro(event: any): Promise<ProResolution> {
   if (!cookieKey) return { pro: false, licenseKey: null, via: null }
 
   const cached = await readCache(config, cookieKey)
-  if (cached.hit) {
+  if (cached.hit && !expiredEntitlement(cachedEntitlement(cached))) {
+    if (cached.plan === 'business') {
+      const workspace = await workspaceForLicense(cookieKey).catch(() => null)
+      if (workspace?.status === 'suspended') {
+        return {
+          pro: false,
+          licenseKey: null,
+          via: 'cookie',
+          plan: 'business',
+          wsId: workspace.id,
+          wsName: workspace.name,
+          wsStatus: workspace.status,
+          role: 'owner',
+        }
+      }
+    }
     await persistNotifyEmail(config, cookieKey, cached.email)
     return { pro: true, licenseKey: cookieKey, via: 'cookie', ...cachedEntitlement(cached) }
+  }
+
+  // Recently confirmed invalid: don't ask Gumroad again until the short block
+  // expires. Business owners keep the cookie so the UI can explain the lapse.
+  if (await isBlocked(config, cookieKey)) {
+    const workspace = await workspaceForLicense(cookieKey).catch(() => null)
+    if (!workspace) {
+      clearProSession(event)
+      return { pro: false, licenseKey: null, via: 'cookie' }
+    }
+    return {
+      pro: false,
+      licenseKey: null,
+      via: 'cookie',
+      plan: 'business',
+      wsId: workspace.id,
+      wsName: workspace.name,
+      wsStatus: workspace.status,
+      role: 'owner',
+    }
   }
 
   const check = await verifyGumroadLicense(cookieKey)
@@ -456,6 +686,10 @@ export async function resolvePro(event: any): Promise<ProResolution> {
     const entitlement = checkEntitlement(check)
     await writeCache(config, cookieKey, entitlement)
     await persistNotifyEmail(config, cookieKey, entitlement.email)
+    if (check.plan === 'business') {
+      const workspace = await workspaceForLicense(cookieKey)
+      if (workspace) await applyBusinessCheck(workspace, check)
+    }
     return { pro: true, licenseKey: cookieKey, via: 'cookie', ...entitlement }
   }
   if (check.networkError) {
@@ -464,7 +698,23 @@ export async function resolvePro(event: any): Promise<ProResolution> {
     return { pro: true, licenseKey: cookieKey, via: 'cookie' }
   }
 
-  // Definitively invalid (refunded / cancelled / revoked) — drop the session.
+  // Definitively invalid (refunded / cancelled / ended) — suspend any
+  // workspace this key owns. Business owners keep the cookie so the UI can
+  // explain the lapse; solo Pro sessions are dropped as before.
+  await suspendForLicense(cookieKey)
+  const workspace = await workspaceForLicense(cookieKey).catch(() => null)
+  if (workspace) {
+    return {
+      pro: false,
+      licenseKey: null,
+      via: 'cookie',
+      plan: 'business',
+      wsId: workspace.id,
+      wsName: workspace.name,
+      wsStatus: workspace.status,
+      role: 'owner',
+    }
+  }
   clearProSession(event)
   return { pro: false, licenseKey: null, via: 'cookie' }
 }

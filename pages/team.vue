@@ -13,6 +13,26 @@
                     Checking your workspace…
                 </div>
 
+                <!-- Billing lapsed: the workspace exists but access is suspended -->
+                <div v-else-if="workspace?.status === 'suspended'" class="tile max-w-2xl">
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-bad/30 bg-bad/5 px-2.5 py-1 text-[12px] font-semibold text-bad">
+                        Billing
+                    </span>
+                    <h2 class="mt-4 text-[24px] font-semibold tracking-[-0.03em] text-ink">This workspace is suspended</h2>
+                    <p v-if="workspace.role === 'owner'" class="mt-2 max-w-[54ch] text-[15px] leading-7 text-muted">
+                        Your Business subscription lapsed. Reactivate it with your license key to bring the team back online — members, shares, domains and files are kept.
+                    </p>
+                    <p v-else class="mt-2 max-w-[54ch] text-[15px] leading-7 text-muted">
+                        The workspace's Business subscription lapsed. Ask the workspace owner to update billing. Your shares are kept and will be available again once the workspace is reactivated.
+                    </p>
+                    <div class="mt-5 flex flex-wrap gap-2">
+                        <template v-if="workspace.role === 'owner'">
+                            <NuxtLink to="/pricing" class="btn-primary">Reactivate Business</NuxtLink>
+                            <button type="button" class="btn-ghost" @click="openProModal('general', 'team_suspended')">I have a key</button>
+                        </template>
+                    </div>
+                </div>
+
                 <div v-else-if="!isPro" class="tile max-w-2xl">
                     <span class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[12px] font-semibold text-ink">
                         <TsnIcon name="lock" class="h-3 w-3" stroke="2.2" />
@@ -69,7 +89,9 @@
                             <p class="mt-1 text-[14px] text-muted">
                                 {{ data?.counts?.members || 0 }} of {{ data?.limits?.members || 100 }} members
                                 · {{ data?.counts?.invites || 0 }} pending invite{{ (data?.counts?.invites || 0) === 1 ? "" : "s" }}
-                                <span v-if="data?.workspace?.renewsAt"> · renews {{ formatDate(data.workspace.renewsAt) }}</span>
+                                <!-- Gumroad owns the billing calendar (and the trial),
+                                     so we don't show a derived renewal date here. -->
+                                <span> · billed via Gumroad</span>
                             </p>
                         </div>
                         <div class="flex flex-wrap gap-2">
@@ -274,6 +296,8 @@ function auditLabel(e) {
     const labels = {
         "workspace.created": "Workspace created",
         "workspace.updated": "Workspace settings updated",
+        "workspace.suspended": "Workspace suspended (billing)",
+        "workspace.reactivated": "Workspace reactivated",
         "member.invited": "Member invited",
         "member.joined": "Member joined",
         "member.removed": "Member removed",

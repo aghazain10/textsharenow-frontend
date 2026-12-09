@@ -78,19 +78,18 @@ export function usePremium() {
             const res = await $fetch("/api/pro/status");
             const nextPro = !!res.pro;
             isPro.value = nextPro;
+            // Keep the workspace block even when pro is false: a suspended
+            // Business owner/member still needs the UI to explain the lapse.
+            applyEntitlement(res);
             if (nextPro) {
-                applyEntitlement(res);
                 maybeTrackRenewalDue();
                 // If we just re-verified Pro after a manual activation in this session,
                 // remember it so the receipt page can skip the modal.
                 if (activatedAt.value) rememberActivation();
-            } else {
-                applyEntitlement(null);
+            } else if (wasPro) {
                 // A verified "no" after previously being pro means the
                 // subscription lapsed, was refunded, or the cookie expired.
-                if (wasPro) {
-                    trackEvent(ANALYTICS_EVENTS.PRO_DEACTIVATED, { reason: "session_expired" });
-                }
+                trackEvent(ANALYTICS_EVENTS.PRO_DEACTIVATED, { reason: "session_expired" });
             }
         } catch {
             // Network hiccup: keep the last known state instead of logging a

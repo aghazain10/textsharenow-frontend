@@ -8,7 +8,7 @@
  * 502 — Gumroad unreachable (retryable)
  * 429 — more than 5 attempts per minute per IP
  */
-import { verifyGumroadLicense, setProSession, maskEmail } from '../../utils/pro'
+import { verifyGumroadLicense, setProSession, maskEmail, activateWorkspaceForLicense } from '../../utils/pro'
 import { createWorkspace } from '../../utils/team'
 
 export default defineEventHandler(async (event) => {
@@ -70,6 +70,8 @@ export default defineEventHandler(async (event) => {
         renewsAt: check.renewsAt ?? null,
         endsAt: check.endsAt ?? null,
       })
+      // Reactivate a suspended workspace on re-subscription.
+      await activateWorkspaceForLicense(licenseKey, check)
       workspace = { id: ws.id, name: ws.name }
     } catch {
       // The Team page offers "Set up workspace" as a fallback.

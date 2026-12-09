@@ -15,6 +15,23 @@
                     Checking your Pro status…
                 </div>
 
+                <div v-else-if="workspace?.status === 'suspended'" class="tile max-w-2xl">
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-bad/30 bg-bad/5 px-2.5 py-1 text-[12px] font-semibold text-bad">
+                        Billing
+                    </span>
+                    <h2 class="mt-4 text-[24px] font-semibold tracking-[-0.03em] text-ink">This workspace is suspended</h2>
+                    <p v-if="workspace.role === 'owner'" class="mt-2 max-w-[54ch] text-[15px] leading-7 text-muted">
+                        Your Business subscription lapsed. Reactivate it with your license key — your shares, domains and files are kept.
+                    </p>
+                    <p v-else class="mt-2 max-w-[54ch] text-[15px] leading-7 text-muted">
+                        The workspace's Business subscription lapsed. Ask the workspace owner to update billing. Your shares are kept and will return once the workspace is reactivated.
+                    </p>
+                    <div v-if="workspace.role === 'owner'" class="mt-5 flex flex-wrap gap-2">
+                        <NuxtLink to="/pricing" class="btn-primary">Reactivate Business</NuxtLink>
+                        <button type="button" class="btn-ghost" @click="openProModal('general', 'my_shares_suspended')">I have a key</button>
+                    </div>
+                </div>
+
                 <div v-else-if="!isPro" class="tile max-w-2xl">
                     <span class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[12px] font-semibold text-ink">
                         <TsnIcon name="lock" class="h-3 w-3" stroke="2.2" />

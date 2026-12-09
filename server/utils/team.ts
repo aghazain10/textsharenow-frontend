@@ -47,6 +47,8 @@ export type Workspace = {
   graceUntil?: number | null
   renewsAt?: string | null
   endsAt?: string | null
+  /** Unix seconds of the last Gumroad billing check (throttles re-checks). */
+  licCheckedAt?: number | null
   settings: { whiteLabel: boolean }
 }
 
@@ -184,14 +186,16 @@ export async function createWorkspace(
     throw createError({ statusCode: 500, message: 'Could not create the workspace. Please try again.' })
   }
 
+  const createdAt = Math.floor(Date.now() / 1000)
   const workspace: Workspace = {
     id: wsId,
     name: (options.name || '').trim() || defaultWorkspaceName(licenseKey),
     plan: 'business',
     status: 'active',
-    createdAt: Math.floor(Date.now() / 1000),
+    createdAt,
     renewsAt: options.renewsAt ?? null,
     endsAt: options.endsAt ?? null,
+    licCheckedAt: createdAt,
     settings: { whiteLabel: false },
   }
 
@@ -225,7 +229,7 @@ export async function createWorkspace(
   return workspace
 }
 
-export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspace, 'name' | 'status' | 'graceUntil' | 'renewsAt' | 'endsAt'>> & { whiteLabel?: boolean }): Promise<Workspace | null> {
+export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspace, 'name' | 'status' | 'graceUntil' | 'renewsAt' | 'endsAt' | 'licCheckedAt'>> & { whiteLabel?: boolean }): Promise<Workspace | null> {
   const workspace = await getWorkspace(wsId)
   if (!workspace) return null
   const next: Workspace = {
@@ -235,6 +239,7 @@ export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspac
     ...(patch.graceUntil !== undefined ? { graceUntil: patch.graceUntil } : {}),
     ...(patch.renewsAt !== undefined ? { renewsAt: patch.renewsAt } : {}),
     ...(patch.endsAt !== undefined ? { endsAt: patch.endsAt } : {}),
+    ...(patch.licCheckedAt !== undefined ? { licCheckedAt: patch.licCheckedAt } : {}),
     settings: {
       ...workspace.settings,
       ...(patch.whiteLabel !== undefined ? { whiteLabel: !!patch.whiteLabel } : {}),

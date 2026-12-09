@@ -268,13 +268,16 @@ Fix: resolve recurrence from **which product verified**, not from price. `verify
 
 - **Activate:** owner pastes the Business key on `/pricing` → same `POST /api/pro/activate` → detects Business → creates workspace → `/team` unlocked.
 - **Renew:** Gumroad renews the same license key. Existing 24h cache + janitor tick already handle this; nothing to build.
-- **Cancel:** `subscription_cancelled_at` → member features keep working until `endsAt`, then `ws.status = 'suspended'` after a **14-day grace**. Members are never deleted; domains are never removed; data stays.
+- **Cancel:** `subscription_cancelled_at` → access ends at the next verification (no grace yet). A future `subscription_ended_at` is honoured until that date, then `ws.status = 'suspended'`. Members are never deleted; domains are never removed; data stays.
 - **Refund:** Gumroad refund → key invalid → workspace suspended at next verification (≤24h). `gumroad-ping` can make it instant.
 - **Monthly → annual:** buy annual, then in-app "attach new license key" (owner only). Same workspace, same members, same domains. Old key's renewal is the customer's to cancel in Gumroad. (Cheap version: support does it. Ship the in-app path only if it's trivial.)
 
-### Trial / refund policy (needs a decision)
+### Trial / refund policy (decided)
 
-Gumroad memberships don't have a real trial. Simplest honest policy: **7-day money-back, no questions, email support**. State it on `/pricing`.
+- **7-day free trial on both Business products** (Gumroad-native trial, card collected at checkout, same as Pro). The license key is issued at trial start, so a company can evaluate members, custom domains and white-label immediately.
+- **No refunds.** All sales are final once the trial converts. Say so on `/pricing` and on each Gumroad product page; the trial is the evaluation window.
+- **Lapse handling is built:** Gumroad marks a trial that never converts as failed/ended/cancelled → the verifier rejects the key, the workspace flips to `suspended`, and the owner/member UIs explain the billing lapse instead of showing a generic upgrade card. Data is never deleted.
+- Cancelling a paid plan ends access immediately (`subscription_cancelled_at` is treated as invalid). A future `subscription_ended_at` is honoured until that date.
 
 ---
 
@@ -416,7 +419,8 @@ At $30/mo, one workspace covers a year of hosting costs for this feature many ti
 ### Phase 4 — Billing (~3–4 days)
 - [x] Business product IDs in env; product-aware `detectPlan`
 - [x] Workspace bootstrap on activation; `attach new license` for monthly↔annual
-- [ ] Grace/suspension state machine; `gumroad-ping` for instant cancel
+- [x] Suspension + reactivation on lapse (`subscription_ended_at` enforced, negative cache, throttled 15-min member recheck)
+- [ ] Optional 14-day grace window before suspension; `gumroad-ping` for instant cancel
 - [ ] Plan-aware storage/file caps
 - [ ] `/pricing` + Business card + "Talk to us" above 100
 
