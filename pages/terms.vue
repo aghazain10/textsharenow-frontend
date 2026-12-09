@@ -1,6 +1,6 @@
 <template>
     <div>
-        <PageHero title="Terms of Use" meta="Last updated: October 2026" lead="The rules and conditions for using the TextShareNow text and file transfer tool." />
+        <PageHero title="Terms of Use" meta="Last updated: December 2026" lead="The rules and conditions for using the TextShareNow text and file transfer tool." />
 
         <section class="section">
             <div class="wrap">
@@ -36,7 +36,7 @@
 useSeo({
     title: "Terms of Use",
     description:
-        "Terms of Use for TextShareNow — the rules for using our free and Pro text and file transfer service, including billing, cancellation, refunds, and acceptable use.",
+        "Terms of Use for TextShareNow — the rules for using our free, Pro, and Business text and file transfer service, including billing, cancellation, refunds, team workspaces, and acceptable use.",
     pagePath: "/terms",
 });
 
@@ -172,7 +172,32 @@ const sections = [
         ],
     },
     {
-        title: "8. Disclaimer of Warranties",
+        title: "8. Business (Team Workspaces)",
+        content: [
+            {
+                type: "p",
+                text: "Business is a team plan billed at $30 USD per month or $300 USD per year through Gumroad. One workspace covers a company, with up to 100 members, five custom domains, white-label receive pages, 10 GB of pooled file storage, 500 live file transfers, and Owner, Admin and Member roles. Every Business plan starts with a 7-day free trial; you are charged automatically when the trial ends unless you cancel beforehand from your Gumroad library.",
+            },
+            {
+                type: "p",
+                text: "Business sales are final once the trial converts: the 7-day free trial is the evaluation window, and we do not offer refunds afterwards, to the extent permitted by applicable law. If a payment is refunded, reversed, or charged back, the workspace may be suspended.",
+            },
+            {
+                type: "p",
+                text: "The person who activates the workspace acts on behalf of the company. They are responsible for inviting only people the company authorises, for assigning roles, and for removing people who leave. The license key must stay with the owner or admins; employees receive individual member sessions and never the workspace key. If a member is removed, their access ends immediately.",
+            },
+            {
+                type: "p",
+                text: "Each member sees only their own shares and receipts. Workspace owners and admins can see metadata (who created a share or transfer, timestamps, and access counts) and a metadata-only audit trail of workspace events. They cannot read anyone's shared text or file contents.",
+            },
+            {
+                type: "p",
+                text: "Workspace limits are for the company's own use. Reselling seats, the workspace, or its storage is not permitted. If you need more than 100 members, contact us. If the subscription ends, the workspace is suspended and its shares become inaccessible until it is reactivated; members, domains, shares and stored files are not deleted because of a lapse, though they remain subject to their normal expiry.",
+            },
+        ],
+    },
+    {
+        title: "9. Disclaimer of Warranties",
         content: [
             {
                 type: "p",
@@ -185,7 +210,7 @@ const sections = [
         ],
     },
     {
-        title: "9. Limitation of Liability",
+        title: "10. Limitation of Liability",
         content: [
             {
                 type: "p",
@@ -194,7 +219,7 @@ const sections = [
         ],
     },
     {
-        title: "10. Changes to the Service or Terms",
+        title: "11. Changes to the Service or Terms",
         content: [
             {
                 type: "p",
@@ -203,7 +228,7 @@ const sections = [
         ],
     },
     {
-        title: "11. Governing Law",
+        title: "12. Governing Law",
         content: [
             {
                 type: "p",

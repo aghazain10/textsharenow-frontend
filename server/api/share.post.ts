@@ -36,6 +36,7 @@
 
 import { createHash } from 'node:crypto'
 import { resolvePro } from '../utils/pro'
+import { rateIdentity } from '../utils/rateLimit'
 import { CUSTOM_CODE_RE, RESERVED_CODES, normalizeCustomCode } from '~~/utils/customCode'
 import { P2_RE, P3_RE, PBKDF2_ITERATIONS } from '~~/utils/hash'
 import { createReceipt } from '../utils/receipts'
@@ -164,9 +165,9 @@ export default defineEventHandler(async (event) => {
     maxReads = READ_COUNTS.includes(requested) ? requested : 1
   }
 
-  // Rate limiting — 10 sends per minute per IP
-  const ip      = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:send:${ip}`
+  // Rate limiting — 10 sends per minute per person. Workspace members are
+  // keyed by membership (an office shares one NAT IP); everyone else by IP.
+  const rateKey = `rate:send:${rateIdentity(event, { licenseKey, memberId })}`
   const rateRes = await upstashRequest(redisUrl, redisToken, ['INCR', rateKey])
 
   // Refresh the window on every request: if a single EXPIRE ever fails,
@@ -178,8 +179,9 @@ export default defineEventHandler(async (event) => {
   }
 
   // Second per-license limit for Bearer clients so one key can't burst
-  // through many IPs (API + MCP friendly, still bounded).
-  if (licenseKey) {
+  // through many IPs (API + MCP friendly, still bounded). Member sessions
+  // are already bounded per person above, so they skip this shared bucket.
+  if (licenseKey && !memberId) {
     const licKey = `rate:send:lic:${createHash('sha256').update(licenseKey.trim()).digest('hex')}`
     const licRes = await upstashRequest(redisUrl, redisToken, ['INCR', licKey])
     await upstashRequest(redisUrl, redisToken, ['EXPIRE', licKey, 60])

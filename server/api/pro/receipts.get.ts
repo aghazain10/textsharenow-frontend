@@ -11,6 +11,7 @@
  * 429 — more than 30 receipt loads per minute per IP
  */
 import { resolvePro } from '../../utils/pro'
+import { rateIdentity } from '../../utils/rateLimit'
 import { upstash } from '../../utils/shareCode'
 import { listReceipts } from '../../utils/receipts'
 import { licenseHash } from '../../utils/proStorage'
@@ -26,8 +27,7 @@ export default defineEventHandler(async (event) => {
 
   setHeader(event, 'Cache-Control', 'no-store')
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:receipts:${ip}`
+  const rateKey = `rate:receipts:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await upstash(config, ['INCR', rateKey])
   await upstash(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 30) {

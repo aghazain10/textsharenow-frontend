@@ -27,6 +27,7 @@ import {
 } from '~~/utils/premium'
 import { isBlockedFile, normalizeTransferPath } from '~~/utils/filePolicy'
 import { resolvePro } from '../../utils/pro'
+import { rateIdentity } from '../../utils/rateLimit'
 import {
   licenseHash,
   planLiveFiles,
@@ -56,8 +57,7 @@ export default defineEventHandler(async (event) => {
   const storageCap = planStorageCap(plan)
   const liveFileLimit = planLiveFiles(plan)
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:fticket:${ip}`
+  const rateKey = `rate:fticket:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await redisCommand(config, ['INCR', rateKey])
   await redisCommand(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 10) {

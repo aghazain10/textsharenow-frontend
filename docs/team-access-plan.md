@@ -412,25 +412,25 @@ At $30/mo, one workspace covers a year of hosting costs for this feature many ti
 
 ### Phase 3 — Domains + white-label (~3–4 days)
 - [x] `planDomainLimit('business') = 5`; UI shows slots and usage
-- [ ] Workspace default domain
-- [ ] `GET /api/domain/brand` + `/r` white-label toggle
-- [ ] Domain panel role-gated, workspace-scoped
-- [ ] Verify the host jail still allows only `/r` + brand + receive APIs
+- [x] Workspace default domain (members inherit the workspace's active domain via the shared license hash)
+- [x] `GET /api/domain/brand` + `/r` white-label toggle (host-jailed, 5-min cache)
+- [x] Domain panel role-gated, workspace-scoped
+- [x] Verify the host jail still allows only `/r` + brand + receive APIs
 
 ### Phase 4 — Billing (~3–4 days)
-- [x] Business product IDs in env; product-aware `detectPlan`
-- [x] Workspace bootstrap on activation; `attach new license` for monthly↔annual
+- [x] Business product ID in env; product-aware `detectPlan`
+- [x] Workspace bootstrap on activation; re-activation reactivates a suspended workspace
 - [x] Suspension + reactivation on lapse (`subscription_ended_at` enforced, negative cache, throttled 15-min member recheck)
-- [ ] Optional 14-day grace window before suspension; `gumroad-ping` for instant cancel
-- [ ] Plan-aware storage/file caps
-- [ ] `/pricing` + Business card + "Talk to us" above 100
+- [x] `gumroad-ping` instant suspension on refund/dispute/ended (14-day grace still optional/open)
+- [x] Plan-aware storage/file caps (10 GB / 500 for Business)
+- [x] `/pricing` Business card + monthly/annual checkout links
 
 ### Phase 5 — Hardening + launch (~2–3 days)
-- [ ] Rate limits keyed by member/workspace, not IP
-- [ ] Tests: revocation, expired invite, wrong-email join, seat cap, role escalation attempts
-- [ ] Docs: team setup, invites, roles, domains, white-label, audit, offboarding, DPA blurb
-- [ ] `/terms` + `/privacy` updates for member emails/roles/audit
-- [ ] Staging end-to-end with a real 100%-off Gumroad key
+- [x] Rate limits keyed by member/license for authenticated traffic, not IP
+- [x] Tests: revocation, expired invite, wrong-email join, seat cap, role escalation attempts (manual, local against real Redis)
+- [x] Docs: team setup, invites, roles, domains, white-label, audit, offboarding, DPA blurb (`docs/team-access-guide.md`)
+- [x] `/terms` + `/privacy` updates for member emails/roles/audit
+- [ ] Staging end-to-end with a real Gumroad key
 - [ ] Prod deploy + verify with a real domain
 
 Rough total: **3–4 weeks** of focused work. Phases 1–2 alone are sellable manually to a design partner.

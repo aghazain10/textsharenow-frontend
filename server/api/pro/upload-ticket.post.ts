@@ -21,6 +21,7 @@ import { randomBytes } from 'node:crypto'
 import { PRO_MAX_FILE, FILE_TTLS, FILE_TICKET_TTL } from '~~/utils/premium'
 import { isBlockedFile } from '~~/utils/filePolicy'
 import { resolvePro } from '../../utils/pro'
+import { rateIdentity } from '../../utils/rateLimit'
 import {
   planLiveFiles,
   planStorageCap,
@@ -39,9 +40,9 @@ export default defineEventHandler(async (event) => {
   const storageCap = planStorageCap(plan)
   const liveFileLimit = planLiveFiles(plan)
 
-  // Rate limit — 10 ticket mints per minute per IP
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:fticket:${ip}`
+  // Rate limit — 10 ticket mints per minute per person (an office can share
+  // one NAT IP, so members are keyed by membership).
+  const rateKey = `rate:fticket:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await redisCommand(config, ['INCR', rateKey])
   await redisCommand(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 10) {

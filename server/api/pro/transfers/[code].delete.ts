@@ -12,19 +12,19 @@
  */
 import { createHmac } from 'node:crypto'
 import { resolvePro } from '../../../utils/pro'
+import { rateIdentity } from '../../../utils/rateLimit'
 import { licenseHash, redisCommand } from '../../../utils/proStorage'
 import { transferOwnerKey, transferSummaryKey } from '../../../utils/proTransfers'
 import { closeReceipt } from '../../../utils/receipts'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to delete a transfer.' })
   }
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:transfer-delete:${ip}`
+  const rateKey = `rate:transfer-delete:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await redisCommand(config, ['INCR', rateKey])
   await redisCommand(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 20) {
