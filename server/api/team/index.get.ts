@@ -19,19 +19,21 @@ import {
   workspaceLimits,
 } from '../../utils/team'
 import { getRequestConfig, getActiveDomainForOwner, listOwnerDomains } from '../../utils/domains'
-import { licenseHash } from '../../utils/proStorage'
+import { licenseHash, planLiveFiles, planStorageCap, readLedger } from '../../utils/proStorage'
 
 export default defineEventHandler(async (event) => {
   const access = await requireTeam(event)
   const { workspace } = access
   setHeader(event, 'Cache-Control', 'no-store')
 
+  const config = getRequestConfig()
   const licHash = licenseHash(access.licenseKey)
-  const [members, invites, domains, active] = await Promise.all([
+  const [members, invites, domains, active, ledger] = await Promise.all([
     listMembers(access.wsId),
     pendingInvites(access.wsId),
-    listOwnerDomains(getRequestConfig(), licHash).catch(() => []),
-    getActiveDomainForOwner(getRequestConfig(), licHash).catch(() => null),
+    listOwnerDomains(config, licHash).catch(() => []),
+    getActiveDomainForOwner(config, licHash).catch(() => null),
+    readLedger(config, access.licenseKey).catch(() => null),
   ])
 
   return {
@@ -46,7 +48,15 @@ export default defineEventHandler(async (event) => {
       whiteLabel: !!workspace.settings?.whiteLabel,
     },
     role: access.role,
-    limits: workspaceLimits(),
+    limits: {
+      ...workspaceLimits(),
+      storageBytes: planStorageCap('business'),
+      liveFiles: planLiveFiles('business'),
+    },
+    usage: {
+      storageBytes: ledger?.liveBytes ?? 0,
+      liveFiles: ledger?.liveCount ?? 0,
+    },
     counts: {
       members: members.length,
       invites: invites.length,
@@ -73,6 +83,11 @@ export default defineEventHandler(async (event) => {
       host: d.host,
       status: d.status,
       isDefault: !!active && active.host === d.host,
+      txtName: `_tsn-verify.${d.host}`,
+      txtValue: `textsharenow-verify=${d.token}`,
+      certTxtName: d.cfValidation?.txtName ?? null,
+      certTxtValue: d.cfValidation?.txtValue ?? null,
+      lastError: d.lastError ?? null,
     })),
     domainLimit: DOMAIN_LIMIT,
     memberCap: MEMBER_CAP,

@@ -110,6 +110,10 @@
                                 </div>
                             </div>
                             <div class="flex flex-wrap gap-2">
+                                <button type="button" class="btn-ghost hidden sm:inline-flex" title="Command menu (Ctrl or ⌘ K)" aria-label="Open command menu" @click="openPalette">
+                                    <TsnIcon name="search" class="h-4 w-4" />
+                                    <span class="text-[12px] text-muted">⌘K</span>
+                                </button>
                                 <button type="button" class="btn-ghost" :disabled="loading" @click="load">
                                     {{ loading ? (data ? "Refreshing…" : "Loading…") : "Refresh" }}
                                 </button>
@@ -135,7 +139,6 @@
                     </div>
 
                     <p v-if="error" class="mt-5 rounded-lg border border-bad/30 bg-bad/5 px-4 py-3 text-[14px] text-bad" role="alert">{{ error }}</p>
-                    <p v-if="notice" class="mt-5 rounded-lg border border-ok/30 bg-ok/5 px-4 py-3 text-[14px] text-ok" role="status">{{ notice }}</p>
 
                     <div v-if="loading && !data" class="mt-6 grid gap-4 lg:grid-cols-3">
                         <div v-for="i in 3" :key="i" class="tile h-28 animate-pulse bg-surface-2/60" />
@@ -322,16 +325,59 @@
                                     <NuxtLink to="/my-shares" class="btn-ghost">Manage in My Shares</NuxtLink>
                                 </div>
 
-                                <ul v-if="domains.length" class="mt-4 divide-y divide-line">
-                                    <li v-for="d in domains" :key="d.host" class="flex flex-wrap items-center justify-between gap-3 py-3">
-                                        <div class="flex min-w-0 items-center gap-2.5">
-                                            <TsnIcon name="globe" class="h-4 w-4 shrink-0 text-muted" />
-                                            <p class="truncate text-[14px] font-medium text-ink">{{ d.host }}</p>
-                                            <span v-if="d.isDefault" class="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">Default</span>
+                                <div v-if="domains.length" class="mt-4 grid gap-3">
+                                    <article v-for="d in domains" :key="d.host" class="rounded-lg border border-line p-3.5">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <div class="flex min-w-0 items-center gap-2.5">
+                                                <TsnIcon name="globe" class="h-4 w-4 shrink-0 text-muted" />
+                                                <p class="truncate text-[14px] font-medium text-ink">{{ d.host }}</p>
+                                                <span v-if="d.isDefault" class="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">Default</span>
+                                            </div>
+                                            <span class="rounded-full border px-2.5 py-0.5 text-[12px] font-medium" :class="domainStatus(d.status).cls">{{ domainStatus(d.status).label }}</span>
                                         </div>
-                                        <span class="rounded-full border px-2.5 py-0.5 text-[12px] font-medium" :class="domainStatus(d.status).cls">{{ domainStatus(d.status).label }}</span>
-                                    </li>
-                                </ul>
+
+                                        <ol v-if="d.status !== 'suspended'" class="mt-3 flex flex-wrap items-center gap-y-1 text-[12px]">
+                                            <li v-for="(s, i) in domainSteps(d)" :key="s.label" class="flex items-center">
+                                                <span
+                                                    class="grid h-5 w-5 place-items-center rounded-full border text-[10px] font-semibold"
+                                                    :class="s.state === 'done' ? 'border-ok/30 bg-ok/10 text-ok' : s.state === 'current' ? 'border-brand bg-brand/10 text-brand' : 'border-line text-muted'"
+                                                >
+                                                    <TsnIcon v-if="s.state === 'done'" name="check" class="h-3 w-3" stroke="3" />
+                                                    <template v-else>{{ i + 1 }}</template>
+                                                </span>
+                                                <span class="ml-1.5" :class="s.state === 'todo' ? 'text-muted' : 'text-ink'">{{ s.label }}</span>
+                                                <span v-if="i < domainSteps(d).length - 1" class="mx-2 h-px w-5 bg-line" aria-hidden="true" />
+                                            </li>
+                                        </ol>
+
+                                        <div v-if="d.status === 'pending_txt'" class="mt-3 rounded-md border border-line bg-surface-2/60 p-2.5">
+                                            <p class="text-[12px] font-semibold text-ink">Ownership TXT record</p>
+                                            <p class="mt-1 break-all text-[12px] text-muted">{{ d.txtName }} → {{ d.txtValue }}</p>
+                                            <button type="button" class="btn-ghost mt-2 !h-7 !px-2 !text-[12px]" @click="copy(d.txtValue, d.txtName)">
+                                                {{ copied === d.txtName ? "Copied" : "Copy value" }}
+                                            </button>
+                                        </div>
+
+                                        <div v-if="d.certTxtName" class="mt-2 rounded-md border border-line bg-surface-2/60 p-2.5">
+                                            <p class="text-[12px] font-semibold text-ink">Certificate validation TXT record</p>
+                                            <p class="mt-1 break-all text-[12px] text-muted">{{ d.certTxtName }} → {{ d.certTxtValue }}</p>
+                                            <button type="button" class="btn-ghost mt-2 !h-7 !px-2 !text-[12px]" @click="copy(d.certTxtValue, d.certTxtName)">
+                                                {{ copied === d.certTxtName ? "Copied" : "Copy value" }}
+                                            </button>
+                                        </div>
+
+                                        <p v-if="d.status === 'pending_cert'" class="mt-2 text-[12px] text-muted">DNS is verified. The TLS certificate is being issued automatically.</p>
+                                        <p v-if="d.lastError" class="mt-2 text-[12px] text-bad">{{ d.lastError }}</p>
+
+                                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                            <p class="text-[12px] text-muted">TLS is issued automatically once DNS resolves.</p>
+                                            <div class="flex gap-2">
+                                                <button type="button" class="btn-ghost !h-7 !px-2 !text-[12px]" :disabled="loading" @click="load">Check again</button>
+                                                <NuxtLink to="/my-shares" class="btn-ghost !h-7 !px-2 !text-[12px]">Manage</NuxtLink>
+                                            </div>
+                                        </div>
+                                    </article>
+                                </div>
 
                                 <div v-else class="mt-4 rounded-lg border border-dashed border-line p-6 text-center">
                                     <TsnIcon name="globe" class="mx-auto h-6 w-6 text-muted" />
@@ -424,28 +470,42 @@
                                 <div class="mt-5 grid gap-5 sm:grid-cols-2">
                                     <div>
                                         <div class="flex justify-between text-[13px]">
-                                            <span class="text-muted">Members</span>
+                                            <span class="flex items-center gap-1.5 text-muted"><TsnIcon name="users" class="h-3.5 w-3.5" />Members</span>
                                             <span class="font-medium text-ink">{{ counts.members }} / {{ limits.members }}</span>
                                         </div>
                                         <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
-                                            <div class="h-full rounded-full bg-brand" :style="{ width: memberPct + '%' }" />
+                                            <div class="h-full rounded-full" :class="meterClass(memberPct)" :style="{ width: memberPct + '%' }" />
                                         </div>
                                     </div>
                                     <div>
                                         <div class="flex justify-between text-[13px]">
-                                            <span class="text-muted">Domains</span>
+                                            <span class="flex items-center gap-1.5 text-muted"><TsnIcon name="globe" class="h-3.5 w-3.5" />Domains</span>
                                             <span class="font-medium text-ink">{{ counts.domains }} / {{ domainLimit }}</span>
                                         </div>
                                         <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
-                                            <div class="h-full rounded-full bg-brand" :style="{ width: domainPct + '%' }" />
+                                            <div class="h-full rounded-full" :class="meterClass(domainPct)" :style="{ width: domainPct + '%' }" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-[13px]">
+                                            <span class="flex items-center gap-1.5 text-muted"><TsnIcon name="folder" class="h-3.5 w-3.5" />Pooled storage</span>
+                                            <span class="font-medium text-ink">{{ formatBytes(usage.storageBytes) }} / {{ formatBytes(limits.storageBytes) }}</span>
+                                        </div>
+                                        <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
+                                            <div class="h-full rounded-full" :class="meterClass(storagePct)" :style="{ width: storagePct + '%' }" />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-[13px]">
+                                            <span class="flex items-center gap-1.5 text-muted"><TsnIcon name="file" class="h-3.5 w-3.5" />Live transfers</span>
+                                            <span class="font-medium text-ink">{{ usage.liveFiles }} / {{ limits.liveFiles }}</span>
+                                        </div>
+                                        <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
+                                            <div class="h-full rounded-full" :class="meterClass(livePct)" :style="{ width: livePct + '%' }" />
                                         </div>
                                     </div>
                                 </div>
-
-                                <div class="mt-5 grid gap-2 text-[13px] text-muted sm:grid-cols-2">
-                                    <p class="inline-flex items-center gap-1.5"><TsnIcon name="folder" class="h-4 w-4" />10 GB pooled file storage</p>
-                                    <p class="inline-flex items-center gap-1.5"><TsnIcon name="file" class="h-4 w-4" />500 live file transfers</p>
-                                </div>
+                                <p class="mt-3 text-[12px] text-muted">Storage counts files that are still live. Files free their space automatically when they expire or are downloaded.</p>
                             </div>
 
                             <div class="tile text-[13px] leading-6 text-muted">
@@ -525,6 +585,7 @@
                             </label>
                         </div>
                     </div>
+                    <p v-if="modalError" class="rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-[13px] text-bad" role="alert">{{ modalError }}</p>
                     <button type="submit" class="btn-primary w-full" :disabled="inviting">{{ inviting ? "Creating…" : "Create invite" }}</button>
                 </form>
 
@@ -537,6 +598,68 @@
                     <p v-if="lastEmailed" class="mt-2 text-[12px] text-ok">Email sent.</p>
                     <p v-else-if="lastInvite.email" class="mt-2 text-[12px] text-muted">Email could not be sent — copy the link instead.</p>
                 </div>
+            </div>
+        </div>
+        <!-- Confirm dialog -->
+        <div v-if="confirmState" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" role="presentation" @click.self="resolveConfirm(false)">
+            <div class="w-full max-w-sm rounded-xl border border-line bg-surface p-5 shadow-card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+                <h2 id="confirm-title" class="text-[18px] font-semibold tracking-[-0.02em] text-ink">{{ confirmState.title }}</h2>
+                <p class="mt-2 text-[14px] leading-6 text-muted">{{ confirmState.message }}</p>
+                <div class="mt-5 flex justify-end gap-2">
+                    <button type="button" class="btn-ghost" @click="resolveConfirm(false)">Cancel</button>
+                    <button
+                        type="button"
+                        :class="confirmState.danger ? 'btn bg-bad text-white hover:bg-bad/90' : 'btn-primary'"
+                        @click="resolveConfirm(true)"
+                    >{{ confirmState.confirmLabel }}</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Command menu -->
+        <div v-if="paletteOpen" class="fixed inset-0 z-[65] flex items-start justify-center bg-black/40 p-4 pt-[12vh]" role="presentation" @click.self="closePalette">
+            <div class="w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-card" role="dialog" aria-modal="true" aria-label="Command menu">
+                <div class="flex items-center gap-2 border-b border-line px-3">
+                    <TsnIcon name="search" class="h-4 w-4 shrink-0 text-muted" />
+                    <input
+                        ref="paletteInput"
+                        v-model="paletteQuery"
+                        type="text"
+                        class="h-11 w-full bg-transparent text-[14px] text-ink !outline-none placeholder:text-muted/70"
+                        placeholder="Search actions…"
+                        aria-label="Search actions"
+                    />
+                    <kbd class="rounded border border-line px-1.5 py-0.5 text-[11px] text-muted">esc</kbd>
+                </div>
+                <ul class="max-h-[320px] overflow-y-auto p-1.5">
+                    <li v-for="(a, i) in filteredActions" :key="a.id">
+                        <button
+                            type="button"
+                            class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[14px] text-ink"
+                            :class="i === paletteIndex ? 'bg-surface-2' : ''"
+                            @mouseenter="paletteIndex = i"
+                            @click="runPaletteAction(a)"
+                        >
+                            <TsnIcon :name="a.icon" class="h-4 w-4 text-muted" />
+                            <span class="flex-1">{{ a.label }}</span>
+                            <span class="text-[11px] uppercase tracking-[0.06em] text-muted">{{ a.hint }}</span>
+                        </button>
+                    </li>
+                    <li v-if="!filteredActions.length" class="px-3 py-6 text-center text-[13px] text-muted">No matching actions.</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Toasts -->
+        <div class="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-[min(92vw,360px)] flex-col gap-2" aria-live="polite">
+            <div
+                v-for="t in toasts"
+                :key="t.id"
+                class="pointer-events-auto flex items-start gap-2 rounded-lg border bg-surface px-4 py-3 text-[14px] shadow-card"
+                :class="t.type === 'bad' ? 'border-bad/30' : 'border-ok/30'"
+            >
+                <TsnIcon :name="t.type === 'bad' ? 'alert' : 'check'" class="mt-0.5 h-4 w-4 shrink-0" :class="t.type === 'bad' ? 'text-bad' : 'text-ok'" stroke="2.4" />
+                <span class="text-ink">{{ t.message }}</span>
             </div>
         </div>
     </div>
@@ -568,7 +691,13 @@ const audit = ref([]);
 const auditLoading = ref(false);
 const loading = ref(false);
 const error = ref("");
-const notice = ref("");
+const toasts = ref([]);
+const confirmState = ref(null);
+const paletteOpen = ref(false);
+const paletteQuery = ref("");
+const paletteIndex = ref(0);
+const paletteInput = ref(null);
+const modalError = ref("");
 const creating = ref(false);
 const inviting = ref(false);
 const renaming = ref(false);
@@ -584,7 +713,8 @@ const copied = ref("");
 const memberSearch = ref("");
 const activityFilter = ref("all");
 const onboardingHidden = ref(false);
-let noticeTimer;
+let toastSeq = 0;
+let confirmResolve = null;
 
 const isOwner = computed(() => workspace.value?.role === "owner");
 const roleLabel = computed(() => (workspace.value?.role === "admin" ? "Admin" : "Owner"));
@@ -618,6 +748,23 @@ const statusChipClass = computed(() => {
 
 const memberPct = computed(() => Math.min(100, Math.round((counts.value.members / (limits.value.members || 100)) * 100)));
 const domainPct = computed(() => Math.min(100, Math.round((counts.value.domains / (domainLimit.value || 5)) * 100)));
+const usage = computed(() => data.value?.usage || { storageBytes: 0, liveFiles: 0 });
+const storagePct = computed(() => Math.min(100, Math.round((usage.value.storageBytes / (limits.value.storageBytes || 1)) * 100)));
+const livePct = computed(() => Math.min(100, Math.round((usage.value.liveFiles / (limits.value.liveFiles || 1)) * 100)));
+
+function meterClass(pct) {
+    if (pct >= 80) return "bg-bad";
+    if (pct >= 60) return "bg-brand/80";
+    return "bg-brand";
+}
+
+function formatBytes(n) {
+    const v = Number(n) || 0;
+    if (v >= 1073741824) return `${(v / 1073741824).toFixed(v >= 10737418240 ? 1 : 2)} GB`;
+    if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MB`;
+    if (v >= 1024) return `${Math.round(v / 1024)} KB`;
+    return `${v} B`;
+}
 
 const inviteRoles = computed(() => [
     { value: "member", label: "Member", desc: "Creates and manages only their own shares. Never sees the workspace key." },
@@ -667,10 +814,12 @@ const onboardingSteps = computed(() => [
 const onboardingDone = computed(() => onboardingSteps.value.filter((s) => s.done).length);
 const showOnboarding = computed(() => !onboardingHidden.value && onboardingDone.value < onboardingSteps.value.length);
 
-function flash(message) {
-    notice.value = message;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice.value = ""), 4000);
+function toast(message, type = "ok") {
+    const id = ++toastSeq;
+    toasts.value = [...toasts.value, { id, message, type }];
+    setTimeout(() => {
+        toasts.value = toasts.value.filter((t) => t.id !== id);
+    }, 4200);
 }
 
 function initials(name) {
@@ -727,6 +876,31 @@ function domainStatus(status) {
     return DOMAIN_STATUS[status] || { label: status, cls: "border-line bg-surface-2 text-muted" };
 }
 
+function domainSteps(d) {
+    if (d.status === "active") {
+        return [
+            { label: "DNS record", state: "done" },
+            { label: "Verified", state: "done" },
+            { label: "Certificate", state: "done" },
+            { label: "Active", state: "done" },
+        ];
+    }
+    if (d.status === "pending_cert") {
+        return [
+            { label: "DNS record", state: "done" },
+            { label: "Verified", state: "done" },
+            { label: "Certificate", state: "current" },
+            { label: "Active", state: "todo" },
+        ];
+    }
+    return [
+        { label: "DNS record", state: "current" },
+        { label: "Verified", state: "todo" },
+        { label: "Certificate", state: "todo" },
+        { label: "Active", state: "todo" },
+    ];
+}
+
 function auditLabel(e) {
     const labels = {
         "workspace.created": "Workspace created",
@@ -774,7 +948,7 @@ function openInvite() {
     inviteEmail.value = "";
     lastInvite.value = null;
     lastEmailed.value = false;
-    error.value = "";
+    modalError.value = "";
     if (!isOwner.value) inviteRole.value = "member";
     document.body.style.overflow = "hidden";
     nextTick(() => inviteEmailInput.value?.focus());
@@ -785,8 +959,76 @@ function closeInvite() {
     document.body.style.overflow = "";
 }
 
+const paletteActions = computed(() => [
+    ...TABS.map((t) => ({
+        id: `tab-${t.id}`,
+        label: `Go to ${t.label}`,
+        hint: "Section",
+        icon: { overview: "dashboard", members: "users", domains: "globe", branding: "shield", billing: "clipboard", activity: "clock" }[t.id] || "arrow",
+        run: () => { tab.value = t.id },
+    })),
+    { id: "invite", label: "Invite people", hint: "Action", icon: "mail", run: () => openInvite() },
+    { id: "new-share", label: "Create a new share", hint: "Action", icon: "plus", run: () => navigateTo("/my-shares") },
+    { id: "my-shares", label: "Open My Shares", hint: "Page", icon: "external", run: () => navigateTo("/my-shares") },
+    { id: "gumroad", label: "Manage billing on Gumroad", hint: "External", icon: "external", run: () => window.open("https://gumroad.com/library", "_blank", "noopener") },
+]);
+const filteredActions = computed(() => {
+    const q = paletteQuery.value.trim().toLowerCase();
+    return q ? paletteActions.value.filter((a) => a.label.toLowerCase().includes(q)) : paletteActions.value;
+});
+
+function openPalette() {
+    if (!data.value) return;
+    paletteOpen.value = true;
+    paletteQuery.value = "";
+    paletteIndex.value = 0;
+    nextTick(() => paletteInput.value?.focus());
+}
+function closePalette() {
+    paletteOpen.value = false;
+}
+function runPaletteAction(action) {
+    if (!action) return;
+    closePalette();
+    action.run();
+}
+
+// Promise-based confirm dialog so destructive actions can be styled and explained.
+function askConfirm({ title, message, confirmLabel = "Confirm", danger = false }) {
+    return new Promise((resolve) => {
+        confirmResolve = resolve;
+        confirmState.value = { title, message, confirmLabel, danger };
+    });
+}
+function resolveConfirm(value) {
+    confirmState.value = null;
+    confirmResolve?.(value);
+    confirmResolve = null;
+}
+
 function onKeydown(e) {
-    if (e.key === "Escape" && inviteOpen.value) closeInvite();
+    if ((e.metaKey || e.ctrlKey) && String(e.key).toLowerCase() === "k") {
+        e.preventDefault();
+        paletteOpen.value ? closePalette() : openPalette();
+        return;
+    }
+    if (e.key === "Escape") {
+        if (confirmState.value) resolveConfirm(false);
+        else if (paletteOpen.value) closePalette();
+        else if (inviteOpen.value) closeInvite();
+        return;
+    }
+    if (!paletteOpen.value) return;
+    if (e.key === "ArrowDown") {
+        e.preventDefault();
+        paletteIndex.value = Math.min(paletteIndex.value + 1, filteredActions.value.length - 1);
+    } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        paletteIndex.value = Math.max(paletteIndex.value - 1, 0);
+    } else if (e.key === "Enter") {
+        e.preventDefault();
+        runPaletteAction(filteredActions.value[paletteIndex.value]);
+    }
 }
 
 async function load() {
@@ -829,7 +1071,7 @@ async function createWorkspace() {
         await checkStatus(true);
         workspace.value = { id: res.workspace.id, name: res.workspace.name, role: "owner" };
         await load();
-        flash("Workspace created.");
+        toast("Workspace created.");
     } catch (e) {
         error.value = e?.data?.message || "Could not create the workspace.";
     } finally {
@@ -840,7 +1082,7 @@ async function createWorkspace() {
 async function sendInvite() {
     if (inviting.value) return;
     inviting.value = true;
-    error.value = "";
+    modalError.value = "";
     try {
         const res = await $fetch("/api/team/invites", {
             method: "POST",
@@ -850,8 +1092,9 @@ async function sendInvite() {
         lastEmailed.value = !!res.emailed;
         inviteEmail.value = "";
         await load();
+        toast("Invite created.");
     } catch (e) {
-        error.value =
+        modalError.value =
             e?.data?.message ||
             e?.data?.statusMessage ||
             e?.statusMessage ||
@@ -873,11 +1116,18 @@ async function copy(url, id) {
 }
 
 async function revoke(invite) {
+    const ok = await askConfirm({
+        title: "Revoke this invite?",
+        message: `The link for ${invite.email || "this invite"} stops working immediately.`,
+        confirmLabel: "Revoke",
+        danger: true,
+    });
+    if (!ok) return;
     try {
         await $fetch(`/api/team/invites/${encodeURIComponent(invite.token)}`, { method: "DELETE" });
         if (lastInvite.value?.token === invite.token) lastInvite.value = null;
         await load();
-        flash("Invite revoked.");
+        toast("Invite revoked.");
     } catch (e) {
         error.value = e?.data?.message || "Could not revoke the invite.";
     }
@@ -887,7 +1137,7 @@ async function changeRole(member, role) {
     try {
         await $fetch(`/api/team/members/${member.id}`, { method: "PATCH", body: { role } });
         await load();
-        flash("Role updated.");
+        toast("Role updated.");
     } catch (e) {
         error.value = e?.data?.message || "Could not update the role.";
         await load();
@@ -895,11 +1145,17 @@ async function changeRole(member, role) {
 }
 
 async function removeMember(member) {
-    if (!confirm(`Remove ${member.name}? Their links stay in the workspace; their access ends immediately.`)) return;
+    const ok = await askConfirm({
+        title: `Remove ${member.name}?`,
+        message: "Their links stay in the workspace, but their access ends immediately.",
+        confirmLabel: "Remove",
+        danger: true,
+    });
+    if (!ok) return;
     try {
         await $fetch(`/api/team/members/${member.id}`, { method: "DELETE" });
         await load();
-        flash("Member removed.");
+        toast("Member removed.");
     } catch (e) {
         error.value = e?.data?.message || "Could not remove the member.";
     }
@@ -913,7 +1169,7 @@ async function renameWorkspace() {
         const res = await $fetch("/api/team", { method: "PATCH", body: { name: renameTo.value } });
         workspace.value = { ...workspace.value, name: res.workspace.name };
         await load();
-        flash("Workspace renamed.");
+        toast("Workspace renamed.");
     } catch (e) {
         error.value = e?.data?.message || "Could not rename the workspace.";
     } finally {
@@ -926,7 +1182,7 @@ async function toggleWhiteLabel(value) {
     try {
         await $fetch("/api/team", { method: "PATCH", body: { whiteLabel: !!value } });
         await load();
-        flash(value ? "White-label enabled." : "White-label disabled.");
+        toast(value ? "White-label enabled." : "White-label disabled.");
     } catch (e) {
         error.value = e?.data?.message || "Could not update branding.";
         await load();
@@ -934,12 +1190,18 @@ async function toggleWhiteLabel(value) {
 }
 
 async function leaveWorkspace() {
-    if (!confirm("Leave this workspace? You will need a new invite to return.")) return;
+    const ok = await askConfirm({
+        title: "Leave this workspace?",
+        message: "You will need a new invite from an admin to return.",
+        confirmLabel: "Leave",
+        danger: true,
+    });
+    if (!ok) return;
     try {
         await $fetch("/api/team/leave", { method: "POST" });
         workspace.value = null;
         await checkStatus(true);
-        flash("You left the workspace.");
+        toast("You left the workspace.");
         await navigateTo("/");
     } catch (e) {
         error.value = e?.data?.message || "Could not leave the workspace.";
@@ -955,6 +1217,5 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeydown);
     document.body.style.overflow = "";
-    clearTimeout(noticeTimer);
 });
 </script>
