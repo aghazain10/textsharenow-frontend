@@ -101,6 +101,11 @@ processor. We store member name, optional email, role, join/last-seen times and
 metadata-only audit events. A data processing agreement is available on
 request. Admin cannot read member content, and neither can we in Private mode.
 
+## Support
+
+- Email: **info@textsharenow.com**
+- Response time: **within 1–2 business days**.
+
 ## Known gaps (don't promise these)
 
 - Ownership transfer, workspace delete, in-app license swap (monthly ↔ annual),
