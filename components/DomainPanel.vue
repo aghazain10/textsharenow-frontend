@@ -106,7 +106,8 @@
                         DNS verified — your HTTPS certificate is being issued.
                     </p>
                     <p class="mt-1.5 text-[12px] leading-relaxed text-muted">
-                        No further action is needed. This usually takes under a minute; the domain activates automatically as soon as the certificate is ready.
+                        Usually a minute or two. This page checks again automatically, and the domain activates as soon as the
+                        certificate is ready. You can also press <span class="font-semibold text-ink">Verify &amp; activate</span>.
                     </p>
                 </template>
 
@@ -221,6 +222,57 @@ async function refresh() {
 
 onMounted(refresh);
 
+// While the certificate is being issued, poll quietly so the badge flips as
+// soon as Cloudflare finishes instead of waiting for the 30-minute cron tick.
+// 18 checks × 25s ≈ 7.5 minutes, well under the 60 verifications/hour limit.
+const POLL_INTERVAL = 25000;
+const POLL_MAX = 18;
+let pollTimer = null;
+let pollCount = 0;
+
+function stopPolling() {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = null;
+}
+
+function schedulePoll() {
+    stopPolling();
+    if (domain.value?.status !== "pending_cert") return;
+    if (pollCount >= POLL_MAX) {
+        verifyMessage.value = "Still issuing the certificate. It activates automatically within 30 minutes; you can also press Verify & activate again.";
+        return;
+    }
+    pollTimer = setTimeout(async () => {
+        pollCount++;
+        try {
+            const res = await $fetch("/api/pro/domain/verify", { method: "POST", body: { host: domain.value.host } });
+            invalidate();
+            await refresh();
+            if (res.ok && res.status === "active") {
+                verifyMessage.value = "Domain verified and live 🎉";
+                trackProEvent("domain_activated", {});
+                return;
+            }
+        } catch {
+            /* transient failure: keep polling */
+        }
+        schedulePoll();
+    }, POLL_INTERVAL);
+}
+
+watch(
+    () => domain.value?.status,
+    (status) => {
+        if (status === "pending_cert") {
+            pollCount = 0;
+            schedulePoll();
+        } else {
+            stopPolling();
+        }
+    },
+);
+onBeforeUnmount(stopPolling);
+
 async function addDomain() {
     error.value = "";
     saving.value = true;
@@ -248,12 +300,17 @@ async function verify() {
             verifyMessage.value = "Domain verified and live 🎉";
             trackProEvent("domain_activated", {});
         } else if (res.ok) {
-            verifyMessage.value = "DNS checks out — issuing your TLS certificate. This usually takes under a minute; check again shortly.";
+            verifyMessage.value = "DNS checks out — issuing your TLS certificate. This page checks again automatically.";
         } else {
             verifyMessage.value = res.message || "Not verified yet.";
         }
         invalidate();
         await refresh();
+        // The status watch won't fire if it stayed pending_cert, so re-arm here.
+        if (domain.value?.status === "pending_cert") {
+            pollCount = 0;
+            schedulePoll();
+        }
     } catch (e) {
         verifyMessage.value = e?.data?.message || "Couldn't verify right now. Try again in a minute.";
     } finally {
