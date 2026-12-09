@@ -1,6 +1,6 @@
 # TextShareNow — AI-Optimized Site Overview
 # https://www.textsharenow.com
-# Last updated: October 2026
+# Last updated: December 2026
 
 ## Site Identity
 
@@ -9,7 +9,7 @@
 - **Type**: Web Application (Utilities)
 - **Creator**: Zain Rizvee
 - **Contact**: info@textsharenow.com
-- **Pricing**: Free forever; optional Pro at $5/month or $50/year (save 17%)
+- **Pricing**: Free forever; optional Pro at $5/month or $50/year (save 17%); Business for teams at $30/month or $300/year
 
 ## Core Value Proposition
 
@@ -41,6 +41,7 @@ The same short-code flow also handles files: upload a photo, screenshot, or shor
 - **File Deletion**: Files are deleted after the first download or when their 10 min / 30 min / 1 h timer ends
 - **Malware Scanning**: Standard uploads are scanned with ClamAV before becoming downloadable. End-to-end encrypted file contents cannot be scanned
 - **Optional Pro**: $5/month or $50/year for 100,000 characters, 100 MB files, longer expiry, multi-reads, passwords, custom codes, a My Shares dashboard, plus API and MCP access
+- **Optional Business**: $30/month or $300/year for a team workspace: up to 100 members with individual sessions, 5 shared custom domains, white-label receive pages, Owner/Admin/Member roles, a metadata-only audit trail, 10 GB pooled storage, and 500 live file transfers. Each member gets Pro-level limits. Admins never see member content.
 
 ## Technology Stack
 
@@ -62,6 +63,7 @@ The same short-code flow also handles files: upload a photo, screenshot, or shor
 - `/how-it-works` — Complete step-by-step guide for phone-to-laptop and laptop-to-phone transfers, including the file flow
 - `/faq` — Frequently asked questions organized by category
 - `/pricing` — Free vs Pro comparison, Pro features, activation steps, FAQ
+- `/business` — Business team plan: workspace, members, roles, custom domains, white-label, audit, limits, billing, FAQ
 - `/developers` — API and MCP guide for developers and AI agents
 - `/blog` — Blog index with all articles
 - `/contact` — Contact page

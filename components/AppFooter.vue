@@ -43,6 +43,7 @@ const COLS = [
         title: "Info",
         links: [
             { label: "Pricing", to: "/pricing" },
+            { label: "TextShareNow Business", to: "/business" },
             { label: "TextShareNow Pro", to: "/pricing" },
             { label: "My Shares", to: "/my-shares" },
             { label: "FAQ", to: "/faq" },
