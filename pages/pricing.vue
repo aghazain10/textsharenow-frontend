@@ -124,6 +124,7 @@
                         </p>
                         <a :href="businessHref('monthly')" class="btn-primary" @click="onBusinessCta('monthly')">Start monthly trial</a>
                         <a :href="businessHref('annual')" class="btn-ghost" @click="onBusinessCta('annual')">Annual trial — $300/yr</a>
+                        <NuxtLink to="/business" class="text-[13px] font-medium text-brand hover:underline">Everything in Business →</NuxtLink>
                     </div>
                 </div>
 

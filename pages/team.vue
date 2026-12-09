@@ -374,7 +374,12 @@ async function sendInvite() {
         await load();
         flash("Invite created.");
     } catch (e) {
-        error.value = e?.data?.message || "Could not create the invite.";
+        error.value =
+            e?.data?.message ||
+            e?.data?.statusMessage ||
+            e?.statusMessage ||
+            e?.message ||
+            "Could not create the invite.";
     } finally {
         inviting.value = false;
     }

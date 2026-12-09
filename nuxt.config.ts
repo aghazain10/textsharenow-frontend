@@ -185,6 +185,7 @@ export default defineNuxtConfig({
         "/blog": { prerender: true },
         "/how-it-works": { prerender: true },
         "/pricing": { prerender: true },
+        "/business": { prerender: true },
         "/online-text-sharing": { redirect: { to: "/", statusCode: 301 } },
         "/share-files-online": { redirect: { to: "/", statusCode: 301 } },
         "/tools": { prerender: true },
