@@ -1,8 +1,8 @@
 # TextShareNow — Business / Team Access (workspaces)
 
-*Plan for the team tier. Status: plan plus the Phase 1 implementation on branch `feat/team-access` — not merged, not deployed. Supersedes the "Business ~$15/mo" line in `docs/custom-domains-plan.md` §2.*
+*Plan for the team tier. Shipped: merged to `main` and deployed to production on 2026-12-09. Supersedes the "Business ~$15/mo" line in `docs/custom-domains-plan.md` §2.*
 
-> **Implementation status (branch `feat/team-access`, not merged):** Phase 1 is built and tested locally (workspace + member sessions + invites + Team UI + 100-member cap), along with the Phase 2 attribution/scoping core and the Phase 3 domain gating. White-label is stored and toggleable but the receive page does not read it yet; billing activation is wired but needs the real Gumroad product IDs. Checklist in §16 shows exactly what is done.
+> **Implementation status: shipped.** Business team workspaces are live: workspace + member sessions + invites + Team UI + 100-member cap, attribution/scoping, shared custom domains, white-label receive pages, plan-aware storage caps, trial/lapse suspension with reactivation, and the Business card on `/pricing`. Tested locally and on staging (`textsharenow-staging`, port 3101) with a real Gumroad Business trial key. Support: info@textsharenow.com (1–2 business days). Checklist in §16 shows exactly what is done.
 
 Context: custom domains already ship as the B2B wedge (`docs/custom-domains-plan.md`). A company that adopts `links.acme.com` needs the tool for all of its employees, not one license key passed around. That is this document.
 
