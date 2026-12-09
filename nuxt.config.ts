@@ -41,12 +41,11 @@ export default defineNuxtConfig({
         // Lifetime digital product (one-time). Optional — when unset, lifetime
         // keys are rejected and only memberships verify (current behavior).
         GUMROAD_LIFETIME_PRODUCT_ID: process.env.NUXT_GUMROAD_LIFETIME_PRODUCT_ID || process.env.GUMROAD_LIFETIME_PRODUCT_ID || "",
-        // Business (team workspace) memberships. Monthly and annual are separate
-        // products: recurrence comes from which one verified, not from price,
-        // because a flat $30/mo plan would otherwise look "annual" to the
-        // legacy >= $20 heuristic.
-        GUMROAD_BUSINESS_MONTHLY_ID: process.env.NUXT_GUMROAD_BUSINESS_MONTHLY_ID || process.env.GUMROAD_BUSINESS_MONTHLY_ID || "",
-        GUMROAD_BUSINESS_ANNUAL_ID: process.env.NUXT_GUMROAD_BUSINESS_ANNUAL_ID || process.env.GUMROAD_BUSINESS_ANNUAL_ID || "",
+        // Business (team workspace) membership. One product with monthly and
+        // yearly enabled, exactly like Pro: the purchase's recurrence says
+        // which was bought, and planHint keeps a $30/mo key from looking
+        // "annual" to the legacy >= $20 price heuristic.
+        GUMROAD_BUSINESS_PRODUCT_ID: process.env.NUXT_GUMROAD_BUSINESS_PRODUCT_ID || process.env.GUMROAD_BUSINESS_PRODUCT_ID || "",
         // Secret for signing the pro session cookie. Falls back to a value
         // derived from the Upstash token so no secret lives in the repo;
         // set explicitly in production if you prefer (PRO_SECRET=...).

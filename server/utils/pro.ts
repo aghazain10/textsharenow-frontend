@@ -203,26 +203,21 @@ async function verifyAgainstProduct(
  * callers can fail closed on the former and keep the session on the latter.
  *
  * A key may belong to any of these products, tried in order:
- *   1. TextShareNow Business — monthly  — GUMROAD_BUSINESS_MONTHLY_ID
- *   2. TextShareNow Business — annual   — GUMROAD_BUSINESS_ANNUAL_ID
- *   3. TextShareNow Pro membership      — GUMROAD_PRODUCT_ID
- *   4. TextShareNow Pro — Lifetime      — GUMROAD_LIFETIME_PRODUCT_ID (optional)
+ *   1. TextShareNow Business membership — GUMROAD_BUSINESS_PRODUCT_ID
+ *   2. TextShareNow Pro membership      — GUMROAD_PRODUCT_ID
+ *   3. TextShareNow Pro — Lifetime      — GUMROAD_LIFETIME_PRODUCT_ID (optional)
  *
+ * Business and Pro are each one membership product with monthly and yearly
+ * recurrence enabled; the purchase's own recurrence says which was bought.
  * Business is tried first so a Business key costs one Gumroad call instead of
- * three; a key only ever belongs to one product, so order is harmless for Pro.
+ * two; a key only ever belongs to one product, so order is harmless for Pro.
  */
 export async function verifyGumroadLicense(licenseKey: string): Promise<LicenseCheck> {
   const config = useRuntimeConfig()
 
-  const businessMonthlyId = String(config.GUMROAD_BUSINESS_MONTHLY_ID || '')
-  if (businessMonthlyId) {
-    const business = await verifyAgainstProduct(businessMonthlyId, licenseKey, 'business')
-    if (business.valid || business.networkError) return business
-  }
-
-  const businessAnnualId = String(config.GUMROAD_BUSINESS_ANNUAL_ID || '')
-  if (businessAnnualId && businessAnnualId !== businessMonthlyId) {
-    const business = await verifyAgainstProduct(businessAnnualId, licenseKey, 'business')
+  const businessId = String(config.GUMROAD_BUSINESS_PRODUCT_ID || '')
+  if (businessId) {
+    const business = await verifyAgainstProduct(businessId, licenseKey, 'business')
     if (business.valid || business.networkError) return business
   }
 

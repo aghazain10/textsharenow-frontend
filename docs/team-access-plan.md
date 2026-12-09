@@ -203,7 +203,7 @@ Money-related: a lapsed wallet = `ws.status = 'suspended'` → members get 402/4
 
 | File | Change |
 |---|---|
-| `server/utils/pro.ts` | `verifyGumroadLicense` also tries `GUMROAD_BUSINESS_MONTHLY_ID` / `_ANNUAL_ID`; product-aware recurrence (see §10); `resolvePro` delegates to team resolver |
+| `server/utils/pro.ts` | `verifyGumroadLicense` also tries `GUMROAD_BUSINESS_PRODUCT_ID` (one product, monthly + yearly); product-aware `planHint` (see §10); `resolvePro` delegates to team resolver |
 | `server/utils/proStorage.ts` | `STORAGE_CAP` / `LIVE_FILE_LIMIT` become plan-aware (export `planStorageCap(plan)`, `planLiveFiles(plan)`) |
 | `server/utils/domains.ts` | `planDomainLimit('business') = 5`; domain error copy no longer says "1 domain"; record gains `wsId` |
 | `server/api/share.post.ts` | stamp `creator` from access; custom-code cap per member; use workspace default domain |
@@ -244,25 +244,26 @@ Rules mirrored from OneTimeSecret: nobody can be invited as owner; nobody can re
 
 | Product | Type | Price | License keys |
 |---|---|---|---|
-| TextShareNow Business — Monthly | recurring membership | $30/mo | ✅ on |
-| TextShareNow Business — Annual | recurring membership | $300/yr | ✅ on |
+| TextShareNow Business | recurring membership (monthly **and** yearly enabled) | $30/mo · $300/yr | ✅ on |
+
+One product, like Pro: the buyer picks monthly or yearly on the same
+Gumroad product, and the purchase's recurrence says which they bought.
 
 Env:
 
 ```dotenv
-GUMROAD_BUSINESS_MONTHLY_ID=...
-GUMROAD_BUSINESS_ANNUAL_ID=...
+GUMROAD_BUSINESS_PRODUCT_ID=...
 BUSINESS_MEMBER_CAP=100
 BUSINESS_DOMAIN_LIMIT=5
 BUSINESS_STORAGE_CAP=10737418240    # 10 GB
 BUSINESS_LIVE_FILES=500
 ```
 
-### ⚠️ Plan detection must become product-aware
+### ⚠️ Plan detection must stay product-aware
 
-`detectPlan()` in `server/utils/pro.ts` infers annual vs monthly from **price** (`>= 2000` cents ⇒ annual). A $30/mo Business key (3000 cents) would be misread as annual, and both Business products would collapse into one plan with the wrong renewal date.
+`detectPlan()` in `server/utils/pro.ts` infers annual vs monthly from **price** (`>= 2000` cents ⇒ annual). A $30/mo Business key (3000 cents) would be misread as annual.
 
-Fix: resolve recurrence from **which product verified**, not from price. `verifyAgainstProduct` returns the product it matched; `entitlementFrom` takes `planHint` (`'business-monthly' | 'business-annual' | 'monthly' | 'annual' | 'lifetime'`). Price heuristics stay only as a fallback for the two legacy Pro products.
+Fix: `verifyAgainstProduct(..., 'business')` passes a `planHint`, so every Business key resolves to the `business` plan regardless of price. Monthly-vs-yearly for the renewal date comes from the purchase's own `recurrence` field. Price heuristics stay only as a fallback for the two legacy Pro products.
 
 ### Lifecycle
 
@@ -274,7 +275,7 @@ Fix: resolve recurrence from **which product verified**, not from price. `verify
 
 ### Trial / refund policy (decided)
 
-- **7-day free trial on both Business products** (Gumroad-native trial, card collected at checkout, same as Pro). The license key is issued at trial start, so a company can evaluate members, custom domains and white-label immediately.
+- **7-day free trial on the Business product** (Gumroad-native trial, card collected at checkout, same as Pro). The license key is issued at trial start, so a company can evaluate members, custom domains and white-label immediately. Apply the trial to the product so it covers both monthly and yearly.
 - **No refunds.** All sales are final once the trial converts. Say so on `/pricing` and on each Gumroad product page; the trial is the evaluation window.
 - **Lapse handling is built:** Gumroad marks a trial that never converts as failed/ended/cancelled → the verifier rejects the key, the workspace flips to `suspended`, and the owner/member UIs explain the billing lapse instead of showing a generic upgrade card. Data is never deleted.
 - Cancelling a paid plan ends access immediately (`subscription_cancelled_at` is treated as invalid). A future `subscription_ended_at` is honoured until that date.
@@ -438,7 +439,7 @@ Rough total: **3–4 weeks** of focused work. Phases 1–2 alone are sellable ma
 
 ## 17. Open items (what I need from you)
 
-1. **Gumroad products** — create Business Monthly and Business Annual, license keys on, send the two product IDs + one 100%-off test license key.
+1. **Gumroad product** — create one Business membership, enable both monthly and yearly, license keys on, send the product ID + one 100%-off test license key.
 2. **Caps signed off** — 100 members · 5 domains · 10 GB (VPS disk) · 500 live files · 20 custom codes/member.
 3. **Refund policy** — 7-day money-back (recommended) vs none.
 4. **Support address** — `support@textsharenow.com`? Response-time promise?
