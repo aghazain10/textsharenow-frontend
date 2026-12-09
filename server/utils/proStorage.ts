@@ -6,6 +6,22 @@ export const STORAGE_CAP = 2 * 1024 * 1024 * 1024
 export const LIVE_FILE_LIMIT = 50
 export const LEDGER_TTL = 2592000 + 3600
 
+// Business pools a whole workspace on the existing VPS disk. The cap is abuse
+// isolation (the VPS hosts other sites), not a purchase: 10 GB total, 500 live
+// transfers, ~100 MB per member at the 100-member cap.
+export const BUSINESS_STORAGE_CAP = 10 * 1024 * 1024 * 1024
+export const BUSINESS_LIVE_FILE_LIMIT = 500
+
+/** Pooled storage cap for a resolved entitlement. Business gets the workspace pool. */
+export function planStorageCap(plan?: string | null): number {
+  return plan === 'business' ? BUSINESS_STORAGE_CAP : STORAGE_CAP
+}
+
+/** Live file-transfer cap for a resolved entitlement. */
+export function planLiveFiles(plan?: string | null): number {
+  return plan === 'business' ? BUSINESS_LIVE_FILE_LIMIT : LIVE_FILE_LIMIT
+}
+
 export async function redisCommand(config: Upstash, command: unknown[]): Promise<any> {
   const res = await fetch(config.UPSTASH_REDIS_REST_URL, {
     method: 'POST',

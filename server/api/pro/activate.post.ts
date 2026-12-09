@@ -8,7 +8,8 @@
  * 502 — Gumroad unreachable (retryable)
  * 429 — more than 5 attempts per minute per IP
  */
-import { verifyGumroadLicense, setProSession, maskEmail } from '../../utils/pro'
+import { verifyGumroadLicense, setProSession, maskEmail, activateWorkspaceForLicense } from '../../utils/pro'
+import { createWorkspace } from '../../utils/team'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -58,11 +59,31 @@ export default defineEventHandler(async (event) => {
     endsAt: check.endsAt,
     subscriptionId: check.subscriptionId,
   })
+
+  // A Business key is a workspace: create it on first activation so the Team
+  // tab is live immediately. Idempotent, and never blocks the activation.
+  let workspace: { id: string; name: string } | null = null
+  if (check.plan === 'business') {
+    try {
+      const ws = await createWorkspace(licenseKey, {
+        email: check.email ?? null,
+        renewsAt: check.renewsAt ?? null,
+        endsAt: check.endsAt ?? null,
+      })
+      // Reactivate a suspended workspace on re-subscription.
+      await activateWorkspaceForLicense(licenseKey, check)
+      workspace = { id: ws.id, name: ws.name }
+    } catch {
+      // The Team page offers "Set up workspace" as a fallback.
+    }
+  }
+
   return {
     ok: true,
     plan: check.plan ?? null,
     email: maskEmail(check.email),
     renewsAt: check.renewsAt ?? null,
     endsAt: check.endsAt ?? null,
+    workspace,
   }
 })

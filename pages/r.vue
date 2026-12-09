@@ -12,7 +12,7 @@
         <p data-custom-hide class="mx-auto mt-6 max-w-xl text-center text-[14px] text-muted">
             Want to send something instead? <NuxtLink to="/#tool" class="text-link">Open the full tool</NuxtLink>
         </p>
-        <p data-custom-only class="mx-auto mt-7 max-w-xl text-center text-[12px] text-muted">
+        <p v-if="!whiteLabel" data-custom-only class="mx-auto mt-7 max-w-xl text-center text-[12px] text-muted">
             Powered by
             <a
                 href="https://www.textsharenow.com"
@@ -35,7 +35,18 @@ const route = useRoute();
 const router = useRouter();
 const code = ref("");
 const kind = ref("");
+// White-label v1: on a custom domain whose workspace enabled it, hide the
+// "Powered by TextShareNow" footer. Defaults to showing it; the endpoint is
+// host-jailed and any error fails branded rather than broken.
+const whiteLabel = ref(false);
 const clean = (v) => (v || "").toString().trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30);
+
+onMounted(async () => {
+    try {
+        const brand = await $fetch("/api/domain/brand");
+        whiteLabel.value = !!brand?.whiteLabel;
+    } catch {}
+});
 
 onMounted(() => {
     const c = clean(route.query.code);

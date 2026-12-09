@@ -38,6 +38,7 @@ export const RECEIPT_READS_PREFIX = 'receipt:reads:'
 export const RECEIPT_DOWNLOADS_PREFIX = 'receipt:downloads:'
 export const RECEIPT_CLOSED_PREFIX = 'receipt:closed:'
 export const RECEIPT_OWNER_PREFIX = 'receipt:owner:'
+export const RECEIPT_MEMBER_PREFIX = 'receipt:member:'
 export const RECEIPT_SEEN_PREFIX = 'receipt:seen:'
 
 export const RECEIPT_RETENTION = 90 * 86400
@@ -70,6 +71,8 @@ export type ReceiptMeta = {
   bytes?: number
   /** Opt-in per-share notification ("email me when it's read/downloaded"). */
   notify?: boolean
+  /** Workspace employee who created the share (absent for solo Pro). */
+  memberId?: string
 }
 
 export type ReceiptEvent = {
@@ -121,6 +124,7 @@ export type CreateReceiptInput = {
   passwordRequired: boolean
   custom: boolean
   notify?: boolean
+  memberId?: string
 }
 
 export type CreateTransferReceiptInput = {
@@ -131,10 +135,16 @@ export type CreateTransferReceiptInput = {
   fileCount: number
   bytes: number
   notify?: boolean
+  memberId?: string
 }
 
 export function receiptOwnerKey(owner: string): string {
   return RECEIPT_OWNER_PREFIX + owner
+}
+
+/** Per-member index so members only see their own receipts. */
+export function receiptMemberKey(owner: string, memberId: string): string {
+  return `${RECEIPT_MEMBER_PREFIX}${owner}:${memberId}`
 }
 
 export function receiptSeenKey(owner: string): string {
@@ -187,6 +197,7 @@ export async function createReceipt(
     passwordRequired: input.passwordRequired,
     custom: input.custom,
     ...(input.notify ? { notify: true } : {}),
+    ...(input.memberId ? { memberId: input.memberId } : {}),
   }
   const event: ReceiptEvent = { t: createdAt, e: 'created', m: input.maxReads }
   await writeNewReceipt(config, meta, event, ttl)
@@ -227,6 +238,7 @@ export async function createTransferReceipt(
     fileCount: input.fileCount,
     bytes: input.bytes,
     ...(input.notify ? { notify: true } : {}),
+    ...(input.memberId ? { memberId: input.memberId } : {}),
   }
   const event: ReceiptEvent = {
     t: createdAt,
@@ -246,6 +258,7 @@ async function writeNewReceipt(
 ): Promise<void> {
   const eventsKey = RECEIPT_EVENTS_PREFIX + meta.code
   const ownerKey = receiptOwnerKey(meta.owner)
+  const memberKey = meta.memberId ? receiptMemberKey(meta.owner, meta.memberId) : null
 
   await upstashPipeline(config, [
     // A deleted custom code can be claimed again later. Clear any old receipt
@@ -262,6 +275,12 @@ async function writeNewReceipt(
     ['EXPIRE', eventsKey, ttl],
     ['ZADD', ownerKey, meta.createdAt, meta.code],
     ['EXPIRE', ownerKey, RECEIPT_NEVER_TTL],
+    ...(memberKey
+      ? [
+          ['ZADD', memberKey, meta.createdAt, meta.code],
+          ['EXPIRE', memberKey, RECEIPT_NEVER_TTL],
+        ]
+      : []),
   ])
 }
 
@@ -587,8 +606,9 @@ export async function listReceipts(
   config: UpstashConfig,
   owner: string,
   limit = 100,
+  memberId?: string | null,
 ): Promise<ReceiptSummary[]> {
-  const ownerKey = receiptOwnerKey(owner)
+  const ownerKey = memberId ? receiptMemberKey(owner, memberId) : receiptOwnerKey(owner)
   const members = await upstash(config, ['ZREVRANGE', ownerKey, 0, Math.max(0, limit - 1)])
   const codes: string[] = Array.isArray(members.result) ? members.result : []
   if (!codes.length) return []

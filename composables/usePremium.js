@@ -20,6 +20,8 @@ export function usePremium() {
     const renewalAt = useState("premium-renewal-at", () => null);
     const endsAt = useState("premium-ends-at", () => null);
     const email = useState("premium-email", () => null);
+    // Workspace (Business) — null for solo Pro and free users.
+    const workspace = useState("premium-workspace", () => null);
     // Auto-activation memory: set after successful activate, cleared after 30 days
     const activatedAt = useState("premium-activated-at", () => null);
 
@@ -28,6 +30,7 @@ export function usePremium() {
         renewalAt.value = data?.renewsAt || null;
         endsAt.value = data?.endsAt || null;
         email.value = data?.email || null;
+        workspace.value = data?.workspace || null;
     }
 
     // Fire `renewal_due` at most once per day per browser when the next
@@ -75,19 +78,18 @@ export function usePremium() {
             const res = await $fetch("/api/pro/status");
             const nextPro = !!res.pro;
             isPro.value = nextPro;
+            // Keep the workspace block even when pro is false: a suspended
+            // Business owner/member still needs the UI to explain the lapse.
+            applyEntitlement(res);
             if (nextPro) {
-                applyEntitlement(res);
                 maybeTrackRenewalDue();
                 // If we just re-verified Pro after a manual activation in this session,
                 // remember it so the receipt page can skip the modal.
                 if (activatedAt.value) rememberActivation();
-            } else {
-                applyEntitlement(null);
+            } else if (wasPro) {
                 // A verified "no" after previously being pro means the
                 // subscription lapsed, was refunded, or the cookie expired.
-                if (wasPro) {
-                    trackEvent(ANALYTICS_EVENTS.PRO_DEACTIVATED, { reason: "session_expired" });
-                }
+                trackEvent(ANALYTICS_EVENTS.PRO_DEACTIVATED, { reason: "session_expired" });
             }
         } catch {
             // Network hiccup: keep the last known state instead of logging a
@@ -148,6 +150,7 @@ export function usePremium() {
         renewalAt,
         endsAt,
         email,
+        workspace,
         activatedAt,
         checkStatus,
         activate,

@@ -30,6 +30,7 @@
  */
 import { createHash } from 'node:crypto'
 import { resolvePro } from '../../utils/pro'
+import { rateIdentity } from '../../utils/rateLimit'
 import {
   KEY_PREFIX,
   READS_PREFIX,
@@ -38,6 +39,7 @@ import {
   upstashPipeline,
 } from '../../utils/shareCode'
 import {
+  transferMemberOwnerKey,
   transferOwnerKey,
   transferSummaryKey,
 } from '../../utils/proTransfers'
@@ -77,7 +79,7 @@ function headEventAt(raw: unknown): number | null {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId, role } = await resolvePro(event)
 
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to manage your shares.' })
@@ -85,8 +87,7 @@ export default defineEventHandler(async (event) => {
 
   setHeader(event, 'Cache-Control', 'no-store')
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:mine:${ip}`
+  const rateKey = `rate:mine:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await upstash(config, ['INCR', rateKey])
   await upstash(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 30) {
@@ -94,9 +95,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const licHash = createHash('sha256').update(licenseKey.trim()).digest('hex')
-  const ownerKey = `share:owner:${licHash}`
+  // Plain members see only their own links; owners and admins see the workspace.
+  const mineOnly = !!memberId && role === 'member'
+  const ownerKey = mineOnly ? `share:member:${licHash}:${memberId}` : `share:owner:${licHash}`
   const customOwnerKey = `custom:owner:${licHash}`
-  const transferOwner = transferOwnerKey(licHash)
+  const transferOwner = mineOnly
+    ? transferMemberOwnerKey(licHash, memberId as string)
+    : transferOwnerKey(licHash)
 
   const [membersRes, customRes, transferRes, seenRes] = await Promise.all([
     upstash(config, ['SMEMBERS', ownerKey]),

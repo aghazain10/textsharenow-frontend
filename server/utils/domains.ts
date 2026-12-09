@@ -176,6 +176,8 @@ export async function setDefaultDomain(config: UpstashConfig, licHash: string, h
 
 export function planDomainLimit(plan: string | null | undefined): number {
   switch (plan) {
+    case 'business':
+      return 5
     case 'monthly':
     case 'annual':
     case 'lifetime':
@@ -211,7 +213,8 @@ export async function createDomain(
     return { ok: false, error: 'Custom domains are a Pro feature. Upgrade to add one.' }
   }
   if (activeCount >= limit) {
-    return { ok: false, error: 'Your plan includes 1 custom domain. Remove it before adding another.' }
+    const noun = limit === 1 ? '1 custom domain' : `${limit} custom domains`
+    return { ok: false, error: `Your plan includes ${noun}. Remove one before adding another.` }
   }
 
   const record: DomainRecord = {

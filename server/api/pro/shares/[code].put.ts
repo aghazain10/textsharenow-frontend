@@ -23,6 +23,7 @@
  * 429 — more than 20 edits per minute per IP
  */
 import { resolvePro } from '../../../utils/pro'
+import { rateIdentity } from '../../../utils/rateLimit'
 import {
   findShare,
   KEY_PREFIX,
@@ -43,15 +44,14 @@ const READ_COUNTS = [1, 5, 10, 0]
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to edit this share.' })
   }
 
   setHeader(event, 'Cache-Control', 'no-store')
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:share-edit:${ip}`
+  const rateKey = `rate:share-edit:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await upstash(config, ['INCR', rateKey])
   await upstash(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 20) {

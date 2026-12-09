@@ -15,6 +15,7 @@
  * 429 — more than 30 loads per minute per IP
  */
 import { resolvePro } from '../../../utils/pro'
+import { rateIdentity } from '../../../utils/rateLimit'
 import {
   KEY_PREFIX,
   READS_PREFIX,
@@ -27,15 +28,14 @@ import { licenseHash } from '../../../utils/proStorage'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to edit this share.' })
   }
 
   setHeader(event, 'Cache-Control', 'no-store')
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:share-source:${ip}`
+  const rateKey = `rate:share-source:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await upstash(config, ['INCR', rateKey])
   await upstash(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 30) {

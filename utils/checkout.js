@@ -50,6 +50,30 @@ export function proCheckoutUrl({ base, plan = "monthly", location = "pricing" } 
     return url.toString();
 }
 
+// Business (team workspace) checkout. One Gumroad product with monthly and
+// yearly enabled, same shape as Pro: `yearly=true` selects the annual price.
+export const BUSINESS_LOCATIONS = ["business_card", "business_hero", "business_faq"];
+
+function normalizeBusinessLocation(location) {
+    const key = typeof location === "string" ? location.trim().toLowerCase() : "";
+    return BUSINESS_LOCATIONS.includes(key) ? key : "other";
+}
+
+export function businessCheckoutUrl({ base, cadence = "monthly", location = "business_card" } = {}) {
+    const url = new URL(base || "https://textsharenow.gumroad.com/l/business");
+
+    url.searchParams.set("wanted", "true");
+    if (String(cadence).toLowerCase() === "annual") {
+        url.searchParams.set("yearly", "true");
+    }
+    url.searchParams.set("utm_source", "textsharenow");
+    url.searchParams.set("utm_medium", "pricing");
+    url.searchParams.set("utm_campaign", "business");
+    url.searchParams.set("utm_content", normalizeBusinessLocation(location));
+
+    return url.toString();
+}
+
 // First-party link the UI uses. The server route turns it into the Gumroad URL.
 export function proCheckoutPath({ plan = "monthly", location = "pricing" } = {}) {
     const params = new URLSearchParams({

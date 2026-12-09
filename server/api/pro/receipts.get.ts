@@ -11,6 +11,7 @@
  * 429 — more than 30 receipt loads per minute per IP
  */
 import { resolvePro } from '../../utils/pro'
+import { rateIdentity } from '../../utils/rateLimit'
 import { upstash } from '../../utils/shareCode'
 import { listReceipts } from '../../utils/receipts'
 import { licenseHash } from '../../utils/proStorage'
@@ -19,21 +20,21 @@ const MAX_RECEIPTS = 100
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId, role } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to view receipts.' })
   }
 
   setHeader(event, 'Cache-Control', 'no-store')
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:receipts:${ip}`
+  const rateKey = `rate:receipts:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await upstash(config, ['INCR', rateKey])
   await upstash(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 30) {
     throw createError({ statusCode: 429, message: 'Too many requests. Please wait a moment.' })
   }
 
-  const receipts = await listReceipts(config, licenseHash(licenseKey), MAX_RECEIPTS)
+  const mineOnly = !!memberId && role === 'member'
+  const receipts = await listReceipts(config, licenseHash(licenseKey), MAX_RECEIPTS, mineOnly ? memberId : null)
   return { receipts }
 })

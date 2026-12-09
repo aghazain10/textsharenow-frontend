@@ -41,6 +41,11 @@ export default defineNuxtConfig({
         // Lifetime digital product (one-time). Optional — when unset, lifetime
         // keys are rejected and only memberships verify (current behavior).
         GUMROAD_LIFETIME_PRODUCT_ID: process.env.NUXT_GUMROAD_LIFETIME_PRODUCT_ID || process.env.GUMROAD_LIFETIME_PRODUCT_ID || "",
+        // Business (team workspace) membership. One product with monthly and
+        // yearly enabled, exactly like Pro: the purchase's recurrence says
+        // which was bought, and planHint keeps a $30/mo key from looking
+        // "annual" to the legacy >= $20 price heuristic.
+        GUMROAD_BUSINESS_PRODUCT_ID: process.env.NUXT_GUMROAD_BUSINESS_PRODUCT_ID || process.env.GUMROAD_BUSINESS_PRODUCT_ID || "",
         // Secret for signing the pro session cookie. Falls back to a value
         // derived from the Upstash token so no secret lives in the repo;
         // set explicitly in production if you prefer (PRO_SECRET=...).
@@ -68,6 +73,8 @@ export default defineNuxtConfig({
             PRO_URL: process.env.NUXT_PUBLIC_PRO_URL || "https://textsharenow.gumroad.com/l/pro",
             // Gumroad checkout page for the one-time Lifetime product.
             PRO_LIFETIME_URL: process.env.NUXT_PUBLIC_PRO_LIFETIME_URL || "https://textsharenow.gumroad.com/l/almip",
+            // Gumroad checkout page for the Business (team workspace) membership.
+            BUSINESS_URL: process.env.NUXT_PUBLIC_BUSINESS_URL || "https://textsharenow.gumroad.com/l/business",
             // Where /api/share and /api/stats live. Empty = this same server (production).
             // Set NUXT_PUBLIC_API_BASE=https://www.textsharenow.com locally to test against the live API.
             API_BASE: process.env.NUXT_PUBLIC_API_BASE || "",

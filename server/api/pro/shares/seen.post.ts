@@ -10,21 +10,21 @@
  * 429 — more than 30 marks per minute per IP
  */
 import { resolvePro } from '../../../utils/pro'
+import { rateIdentity } from '../../../utils/rateLimit'
 import { upstash } from '../../../utils/shareCode'
 import { receiptSeenKey, RECEIPT_NEVER_TTL } from '../../../utils/receipts'
 import { licenseHash } from '../../../utils/proStorage'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to manage your shares.' })
   }
 
   setHeader(event, 'Cache-Control', 'no-store')
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:shares-seen:${ip}`
+  const rateKey = `rate:shares-seen:${rateIdentity(event, { licenseKey, memberId })}`
   const rate = await upstash(config, ['INCR', rateKey])
   await upstash(config, ['EXPIRE', rateKey, 60])
   if (rate.result > 30) {

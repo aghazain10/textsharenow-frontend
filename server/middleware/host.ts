@@ -127,6 +127,7 @@ export default defineEventHandler(async (event) => {
   const allowed =
     path === '/r' ||
     path === '/r/' ||
+    (path === '/api/domain/brand' && method === 'GET') ||
     ALLOWED_ASSET_PREFIXES.some((p) => path === p || path.startsWith(p)) ||
     (SHARE_API_RE.test(path) && (method === 'GET' || method === 'POST')) ||
     (TRANSFER_OPEN_RE.test(path) && method === 'POST')

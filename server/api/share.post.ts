@@ -36,6 +36,7 @@
 
 import { createHash } from 'node:crypto'
 import { resolvePro } from '../utils/pro'
+import { rateIdentity } from '../utils/rateLimit'
 import { CUSTOM_CODE_RE, RESERVED_CODES, normalizeCustomCode } from '~~/utils/customCode'
 import { P2_RE, P3_RE, PBKDF2_ITERATIONS } from '~~/utils/hash'
 import { createReceipt } from '../utils/receipts'
@@ -110,7 +111,7 @@ export default defineEventHandler(async (event) => {
   // Entitlement. Never trust the client in production — Pro comes from the
   // signed pro session cookie (browser) or Authorization: Bearer <license-key>
   // (API + MCP). In dev the "Try Pro" preview pill may still toggle `pro`.
-  let { pro, licenseKey } = await resolvePro(event)
+  let { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro && process.env.NODE_ENV !== 'production' && body?.pro === true) {
     pro = true
   }
@@ -164,9 +165,9 @@ export default defineEventHandler(async (event) => {
     maxReads = READ_COUNTS.includes(requested) ? requested : 1
   }
 
-  // Rate limiting — 10 sends per minute per IP
-  const ip      = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:send:${ip}`
+  // Rate limiting — 10 sends per minute per person. Workspace members are
+  // keyed by membership (an office shares one NAT IP); everyone else by IP.
+  const rateKey = `rate:send:${rateIdentity(event, { licenseKey, memberId })}`
   const rateRes = await upstashRequest(redisUrl, redisToken, ['INCR', rateKey])
 
   // Refresh the window on every request: if a single EXPIRE ever fails,
@@ -178,8 +179,9 @@ export default defineEventHandler(async (event) => {
   }
 
   // Second per-license limit for Bearer clients so one key can't burst
-  // through many IPs (API + MCP friendly, still bounded).
-  if (licenseKey) {
+  // through many IPs (API + MCP friendly, still bounded). Member sessions
+  // are already bounded per person above, so they skip this shared bucket.
+  if (licenseKey && !memberId) {
     const licKey = `rate:send:lic:${createHash('sha256').update(licenseKey.trim()).digest('hex')}`
     const licRes = await upstashRequest(redisUrl, redisToken, ['INCR', licKey])
     await upstashRequest(redisUrl, redisToken, ['EXPIRE', licKey, 60])
@@ -193,6 +195,8 @@ export default defineEventHandler(async (event) => {
   const rawCustom = typeof body?.customCode === 'string' ? body.customCode.trim() : ''
   let customCode = ''
   let ownerKey: string | null = null
+  // Workspace members get the cap per person; solo Pro keeps the per-licence cap.
+  let capKey: string | null = null
   if (rawCustom) {
     if (!pro) {
       throw createError({ statusCode: 403, message: 'Custom codes are a Pro feature.' })
@@ -204,18 +208,20 @@ export default defineEventHandler(async (event) => {
     if (RESERVED_CODES.has(customCode)) {
       throw createError({ statusCode: 422, message: 'That code is reserved — pick another.' })
     }
-    // Per-license cap so one subscription can't squat the whole code space.
+    // Per-licence cap so one subscription can't squat the whole code space.
     if (licenseKey) {
-      ownerKey = `custom:owner:${createHash('sha256').update(licenseKey.trim()).digest('hex')}`
-      const card = await upstashRequest(redisUrl, redisToken, ['SCARD', ownerKey])
+      const licHash = createHash('sha256').update(licenseKey.trim()).digest('hex')
+      ownerKey = `custom:owner:${licHash}`
+      capKey = memberId ? `custom:member:${licHash}:${memberId}` : ownerKey
+      const card = await upstashRequest(redisUrl, redisToken, ['SCARD', capKey])
       if (card.result >= CUSTOM_CODE_CAP) {
         // Best-effort sweep of codes that have since been read or expired.
-        const members = await upstashRequest(redisUrl, redisToken, ['SMEMBERS', ownerKey])
+        const members = await upstashRequest(redisUrl, redisToken, ['SMEMBERS', capKey])
         for (const m of (members.result || []).slice(0, 50)) {
           const ex = await upstashRequest(redisUrl, redisToken, ['EXISTS', KEY_PREFIX + m])
-          if (ex.result === 0) await upstashRequest(redisUrl, redisToken, ['SREM', ownerKey, m])
+          if (ex.result === 0) await upstashRequest(redisUrl, redisToken, ['SREM', capKey, m])
         }
-        const after = await upstashRequest(redisUrl, redisToken, ['SCARD', ownerKey])
+        const after = await upstashRequest(redisUrl, redisToken, ['SCARD', capKey])
         if (after.result >= CUSTOM_CODE_CAP) {
           throw createError({ statusCode: 422, message: `You already have ${CUSTOM_CODE_CAP} active custom codes. Wait for some to expire.` })
         }
@@ -255,7 +261,12 @@ export default defineEventHandler(async (event) => {
     code = customCode
     if (ownerKey) {
       // Track for the cap — a failure here must not block the share.
-      try { await upstashRequest(redisUrl, redisToken, ['SADD', ownerKey, customCode]) } catch {}
+      try {
+        await upstashRequest(redisUrl, redisToken, ['SADD', ownerKey, customCode])
+        if (capKey && capKey !== ownerKey) {
+          await upstashRequest(redisUrl, redisToken, ['SADD', capKey, customCode])
+        }
+      } catch {}
     }
   } else {
     // Generate a unique random code (retry up to 5 times on collision)
@@ -288,6 +299,10 @@ export default defineEventHandler(async (event) => {
       const licHash = licenseHash(licenseKey)
       const shareOwnerKey = `share:owner:${licHash}`
       await upstashRequest(redisUrl, redisToken, ['SADD', shareOwnerKey, code])
+      // Per-member index: employees see their own links, admins see the lot.
+      if (memberId) {
+        await upstashRequest(redisUrl, redisToken, ['SADD', `share:member:${licHash}:${memberId}`, code])
+      }
       await createReceipt(config, {
         code,
         owner: licHash,
@@ -296,6 +311,7 @@ export default defineEventHandler(async (event) => {
         passwordRequired: !!passwordHash,
         custom: !!customCode,
         notify,
+        ...(memberId ? { memberId } : {}),
       })
     } catch {}
   }

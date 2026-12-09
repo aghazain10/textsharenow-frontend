@@ -10,6 +10,7 @@
  *  - expiresAt: epoch seconds
  */
 import { resolvePro } from '../../utils/pro'
+import { rateIdentity } from '../../utils/rateLimit'
 import { upstash } from '../../utils/shareCode'
 import {
   REQUEST_OWNER_PREFIX,
@@ -29,8 +30,7 @@ export default defineEventHandler(async (event) => {
   }
   const licHash = licenseHash(licenseKey)
 
-  const ip = getRequestHeader(event, 'x-forwarded-for') || 'unknown'
-  const rateKey = `rate:pro-requests:${ip}`
+  const rateKey = `rate:pro-requests:${rateIdentity(event, { licenseKey })}`
   const rate = await upstash(config, ['INCR', rateKey])
   await upstash(config, ['EXPIRE', rateKey, 60])
   if (Number(rate.result) > 30) {
