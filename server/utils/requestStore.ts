@@ -26,6 +26,7 @@ import { licenseHash } from './proStorage'
 export const REQUEST_PREFIX = 'request:'
 export const REQUEST_LEFT_PREFIX = 'request:left:'
 export const REQUEST_OWNER_PREFIX = 'request:owner:'
+export const REQUEST_MEMBER_PREFIX = 'request:member:'
 export const REQUEST_INBOX_PREFIX = 'request:inbox:'
 
 export const FREE_REQUEST_TTL = 172800 // 48 hours
@@ -56,6 +57,8 @@ export type RequestMeta = {
   text: boolean
   /** sha256 of the anonymous creator's manage token (raw token is never stored). */
   manage: string | null
+  /** Workspace employee who created the request (absent for solo Pro / owner). */
+  memberId?: string
 }
 
 export function requestCode(): string {
@@ -113,6 +116,7 @@ export function parseRequestMeta(raw: unknown): RequestMeta | null {
       notify: meta.notify === true,
       text: meta.text !== false,
       manage: typeof meta.manage === 'string' ? meta.manage : null,
+      ...(typeof meta.memberId === 'string' && meta.memberId ? { memberId: meta.memberId } : {}),
     }
   } catch {
     return null
@@ -131,6 +135,7 @@ export async function createRequestRecord(
     maxBytes: number | null
     notify: boolean
     text: boolean
+    memberId?: string
   },
 ): Promise<{ code: string; manage: string }> {
   const ttl = Math.max(60, Math.min(input.ttl, 2592000))
@@ -154,6 +159,7 @@ export async function createRequestRecord(
       notify: input.notify,
       text: input.text,
       manage: hashManageToken(manage),
+      ...(input.memberId ? { memberId: input.memberId } : {}),
     }
 
     await upstash(config, ['SET', REQUEST_PREFIX + code, encryptAtRest(JSON.stringify(meta)), 'EX', String(ttl + 86400)])
@@ -162,6 +168,11 @@ export async function createRequestRecord(
     if (input.owner) {
       await upstash(config, ['ZADD', REQUEST_OWNER_PREFIX + input.owner, now, code])
       await upstash(config, ['EXPIRE', REQUEST_OWNER_PREFIX + input.owner, 31968000])
+      if (input.memberId) {
+        const memberKey = `${REQUEST_MEMBER_PREFIX}${input.owner}:${input.memberId}`
+        await upstash(config, ['ZADD', memberKey, now, code])
+        await upstash(config, ['EXPIRE', memberKey, 31968000])
+      }
     }
 
     return { code, manage }

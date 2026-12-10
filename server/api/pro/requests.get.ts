@@ -14,6 +14,7 @@ import { rateIdentity } from '../../utils/rateLimit'
 import { upstash } from '../../utils/shareCode'
 import {
   REQUEST_OWNER_PREFIX,
+  REQUEST_MEMBER_PREFIX,
   REQUEST_PREFIX,
   REQUEST_LEFT_PREFIX,
   inboxKey,
@@ -24,11 +25,16 @@ import { licenseHash } from '../../utils/proStorage'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId, role } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required.' })
   }
   const licHash = licenseHash(licenseKey)
+  // Plain members see only their own requests; owners/admins see the workspace.
+  const mineOnly = !!memberId && role === 'member'
+  const listKey = mineOnly
+    ? `${REQUEST_MEMBER_PREFIX}${licHash}:${memberId}`
+    : REQUEST_OWNER_PREFIX + licHash
 
   const rateKey = `rate:pro-requests:${rateIdentity(event, { licenseKey })}`
   const rate = await upstash(config, ['INCR', rateKey])
@@ -41,7 +47,7 @@ export default defineEventHandler(async (event) => {
   const now = Math.floor(Date.now() / 1000)
   let members: string[] = []
   try {
-    const res = await upstash(config, ['ZREVRANGE', REQUEST_OWNER_PREFIX + licHash, 0, 99])
+    const res = await upstash(config, ['ZREVRANGE', listKey, 0, 99])
     members = Array.isArray(res.result) ? res.result : []
   } catch {
     members = []
@@ -62,8 +68,12 @@ export default defineEventHandler(async (event) => {
     const leftRes = await upstash(config, ['GET', REQUEST_LEFT_PREFIX + code])
     const left = Math.max(0, Number(leftRes.result) || 0)
     const subRes = await upstash(config, ['LLEN', inboxKey(code)])
+    const creator = meta.memberId || null
+    const mine = creator ? creator === memberId : !memberId
     requests.push({
       code,
+      memberId: creator,
+      mine,
       label: meta.label || '',
       createdAt: meta.createdAt,
       expiresAt: meta.expiresAt,
@@ -78,7 +88,7 @@ export default defineEventHandler(async (event) => {
 
   if (stale.length) {
     try {
-      await upstash(config, ['ZREM', REQUEST_OWNER_PREFIX + licHash, ...stale])
+      await upstash(config, ['ZREM', listKey, ...stale])
     } catch {}
   }
 

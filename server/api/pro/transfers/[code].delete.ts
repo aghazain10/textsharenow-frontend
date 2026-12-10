@@ -16,10 +16,11 @@ import { rateIdentity } from '../../../utils/rateLimit'
 import { licenseHash, redisCommand } from '../../../utils/proStorage'
 import { transferOwnerKey, transferSummaryKey } from '../../../utils/proTransfers'
 import { closeReceipt } from '../../../utils/receipts'
+import { auditShare } from '../../../utils/team'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey, memberId } = await resolvePro(event)
+  const { pro, licenseKey, memberId, wsId, role } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to delete a transfer.' })
   }
@@ -87,6 +88,11 @@ export default defineEventHandler(async (event) => {
   } catch {
     // Non-critical: the transfer is already gone.
   }
+
+  await auditShare(licenseKey, wsId, memberId, role, {
+    e: 'share.revoked',
+    meta: { code, kind: 'transfer' },
+  })
 
   return { ok: true }
 })

@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const body = await readBody(event).catch(() => ({}))
 
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   const licHash = pro && licenseKey ? licenseHash(licenseKey) : null
 
   // Rate limit — per IP, generous but bounded (12 creates/day/IP).
@@ -113,6 +113,7 @@ export default defineEventHandler(async (event) => {
     maxBytes,
     notify,
     text: true,
+    ...(memberId ? { memberId } : {}),
   })
 
   return { code: created.code, ttl, max: maxSubmissions, files, manageable: true, manage: created.manage }

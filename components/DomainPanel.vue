@@ -1,5 +1,5 @@
 <template>
-    <section v-if="!hidden" class="tile mt-6" aria-labelledby="domain-title">
+    <section v-if="!hidden" class="tile" :class="embedded ? '' : 'mt-6'" aria-labelledby="domain-title">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex items-start gap-3">
                 <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-surface-2/60 text-ink">
@@ -167,6 +167,10 @@
 <script setup>
 import { trackProEvent } from "~/composables/useProTracking.js";
 import { useMyDomain } from "~/composables/useMyDomain.js";
+
+defineProps({
+    embedded: { type: Boolean, default: false },
+});
 
 const cnameTarget = "custom.textsharenow.com";
 

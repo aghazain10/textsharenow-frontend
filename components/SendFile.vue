@@ -82,14 +82,16 @@
             </p>
 
             <div class="mt-3 rounded-lg border border-line px-4 py-2.5 lg:hidden">
-                <ExpirySelect v-model="expires" :options="FILE_EXPIRY_OPTIONS" placement="send_file" :free-limit="3600" />
+                <ExpirySelect v-model="expires" :options="FILE_EXPIRY_OPTIONS" placement="send_file" :free-limit="3600" :max-ttl="maxTtl" :allow-never="false" />
+                <p v-if="policyNote" class="mt-1.5 text-[12px] text-muted">{{ policyNote }}</p>
             </div>
 
             <div class="mt-3 flex flex-wrap items-center gap-3 pl-2">
                 <p class="text-[13px] text-muted lg:hidden">{{ isProTransfer ? "Each file is deleted after its first download" : "Deleted after one download" }}, or after {{ expiryLabel(expires) }}.</p>
                 <div class="hidden items-center gap-3 lg:flex">
                     <p class="text-[13px] text-muted">{{ isProTransfer ? "Each file is deleted after its first download." : "Deleted after one download." }}</p>
-                    <ExpirySelect v-model="expires" :options="FILE_EXPIRY_OPTIONS" placement="send_file" :free-limit="3600" />
+                    <ExpirySelect v-model="expires" :options="FILE_EXPIRY_OPTIONS" placement="send_file" :free-limit="3600" :max-ttl="maxTtl" :allow-never="false" />
+                    <span v-if="policyNote" class="text-[12px] text-muted">{{ policyNote }}</span>
                 </div>
                 <label v-if="isProTransfer" class="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-muted" :title="isPro ? 'Email me the moment someone downloads this transfer' : 'Go Pro to get emailed when your files are downloaded'">
                     <input
@@ -163,7 +165,7 @@ const config = useRuntimeConfig();
 import { trackEvent, trackLimitHit, PRO_FEATURES } from "~/composables/useAnalytics.js";
 import { useMyDomain } from "~/composables/useMyDomain.js";
 const API_URL = config.public.FILES_API_URL;
-const { isPro } = usePremium();
+const { isPro, workspace } = usePremium();
 const { ensureLoaded: ensureDomainLoaded } = useMyDomain();
 const { open: openProModal } = useProModal();
 
@@ -177,6 +179,15 @@ const code = ref("");
 const qrUrl = ref("");
 const error = ref("");
 const expires = ref(DEFAULT_EXPIRY);
+const policy = computed(() => (workspace.value?.role === "owner" ? null : workspace.value?.policy || null));
+const maxTtl = computed(() => policy.value?.maxExpiry || 0);
+const policyNote = computed(() => {
+    if (!policy.value?.maxExpiry) return "";
+    return `Workspace policy: file links expire within ${expiryLabel(policy.value.maxExpiry)}.`;
+});
+watch(maxTtl, (value) => {
+    if (value && expires.value > value) expires.value = value;
+});
 const notify = ref(false); // "email me when it's first downloaded" (Pro transfers)
 const resultTtl = ref(DEFAULT_EXPIRY);
 const resultKind = ref("file");

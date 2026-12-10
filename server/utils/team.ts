@@ -36,6 +36,28 @@ const AUDIT_MAX = 200
 const LAST_SEEN_REFRESH = 60 * 60 // write at most hourly
 
 export type Role = 'owner' | 'admin' | 'member'
+
+export type WorkspacePolicy = {
+  /** Maximum link lifetime in seconds. 0 = no cap. */
+  maxExpiry: number
+  /** Require a password on new text shares. */
+  requirePassword: boolean
+  /** Allow links that never expire. */
+  allowNeverExpire: boolean
+  /** Allow members to pick a custom code. */
+  allowCustomCodes: boolean
+}
+
+export const DEFAULT_POLICY: WorkspacePolicy = {
+  maxExpiry: 0,
+  requirePassword: false,
+  allowNeverExpire: true,
+  allowCustomCodes: true,
+}
+
+export function workspacePolicy(workspace: Workspace): WorkspacePolicy {
+  return { ...DEFAULT_POLICY, ...(workspace.settings?.policy || {}) }
+}
 export type WorkspaceStatus = 'active' | 'grace' | 'suspended'
 
 export type Workspace = {
@@ -49,7 +71,7 @@ export type Workspace = {
   endsAt?: string | null
   /** Unix seconds of the last Gumroad billing check (throttles re-checks). */
   licCheckedAt?: number | null
-  settings: { whiteLabel: boolean; logo?: string | null }
+  settings: { whiteLabel: boolean; logo?: string | null; policy?: Partial<WorkspacePolicy> }
 }
 
 export type Member = {
@@ -235,7 +257,7 @@ export async function createWorkspace(
   return workspace
 }
 
-export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspace, 'name' | 'status' | 'graceUntil' | 'renewsAt' | 'endsAt' | 'licCheckedAt'>> & { whiteLabel?: boolean; logo?: string | null }): Promise<Workspace | null> {
+export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspace, 'name' | 'status' | 'graceUntil' | 'renewsAt' | 'endsAt' | 'licCheckedAt'>> & { whiteLabel?: boolean; logo?: string | null; policy?: WorkspacePolicy }): Promise<Workspace | null> {
   const workspace = await getWorkspace(wsId)
   if (!workspace) return null
   const next: Workspace = {
@@ -250,6 +272,7 @@ export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspac
       ...workspace.settings,
       ...(patch.whiteLabel !== undefined ? { whiteLabel: !!patch.whiteLabel } : {}),
       ...(patch.logo !== undefined ? { logo: patch.logo } : {}),
+      ...(patch.policy !== undefined ? { policy: patch.policy } : {}),
     },
   }
   await setJson(wsKey(wsId), next)
@@ -408,11 +431,45 @@ export function inviteUrl(event: any, token: string): string {
 
 export type AuditActor = { id: string; name: string; role: Role }
 
+/** Resolve the audit actor for a share action (owner or workspace member). */
+export async function auditActor(
+  wsId: string,
+  memberId: string | null | undefined,
+  role: Role | null | undefined,
+): Promise<AuditActor> {
+  if (memberId) {
+    const member = await getMember(wsId, memberId).catch(() => null)
+    const name = member?.name && member.name !== 'Owner' ? member.name : member?.email || 'Member'
+    return { id: memberId, name, role: role === 'admin' ? 'admin' : 'member' }
+  }
+  return { id: 'owner', name: 'Owner', role: 'owner' }
+}
+
 export type AuditEvent = {
   t: number
   e: string
   actor: AuditActor | null
   meta?: Record<string, string | number | boolean | null>
+}
+
+/**
+ * Record a share event for the licence's workspace. Owner cookie sessions do
+ * not carry wsId, so resolve it from the key when needed. Best-effort.
+ */
+export async function auditShare(
+  licenseKey: string,
+  wsId: string | null | undefined,
+  memberId: string | null | undefined,
+  role: Role | null | undefined,
+  event: Pick<AuditEvent, 'e' | 'meta'>,
+): Promise<void> {
+  try {
+    const id = wsId || (await workspaceForLicense(licenseKey))?.id
+    if (!id) return
+    await audit(id, { ...event, actor: await auditActor(id, memberId, role) })
+  } catch {
+    // Audit is a courtesy, never a blocker.
+  }
 }
 
 export async function audit(wsId: string, event: Omit<AuditEvent, 't'>): Promise<void> {

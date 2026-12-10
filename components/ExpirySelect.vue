@@ -28,7 +28,7 @@
                 @keydown="onMenuKey"
             >
                 <button
-                    v-for="o in options"
+                    v-for="o in visibleOptions"
                     :key="o.value"
                     type="button"
                     role="menuitemradio"
@@ -65,6 +65,9 @@ const props = defineProps({
     placement: { type: String, default: "composer" },
     // The free ceiling for this control (seconds for expiry, reads for reads)
     freeLimit: { type: [Number, String], default: null },
+    // Workspace policy: hide choices above this lifetime / the "Never" option.
+    maxTtl: { type: Number, default: 0 },
+    allowNever: { type: Boolean, default: true },
 });
 const emit = defineEmits(["update:modelValue"]);
 
@@ -77,7 +80,14 @@ const trigger = ref(null);
 const menu = ref(null);
 
 const locked = (o) => !!o.pro && !isPro.value;
-const current = computed(() => props.options.find((o) => o.value === props.modelValue) || props.options[0]);
+const visibleOptions = computed(() =>
+    props.options.filter((o) => {
+        if (!props.allowNever && o.value === 0) return false;
+        if (props.maxTtl > 0 && o.value > props.maxTtl) return false;
+        return true;
+    }),
+);
+const current = computed(() => visibleOptions.value.find((o) => o.value === props.modelValue) || visibleOptions.value[0] || props.options[0]);
 
 function toggle() {
     open.value ? closeMenu(true) : openMenu();

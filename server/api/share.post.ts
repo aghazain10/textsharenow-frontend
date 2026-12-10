@@ -43,6 +43,7 @@ import { createReceipt } from '../utils/receipts'
 import { licenseHash } from '../utils/proStorage'
 import { encryptAtRest } from '../utils/cipher'
 import { bindShareToDomain, getActiveDomainForOwner, getRequestConfig } from '../utils/domains'
+import { auditShare, getWorkspace, workspacePolicy } from '../utils/team'
 
 const CHARSET     = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_LENGTH = 5
@@ -111,7 +112,7 @@ export default defineEventHandler(async (event) => {
   // Entitlement. Never trust the client in production — Pro comes from the
   // signed pro session cookie (browser) or Authorization: Bearer <license-key>
   // (API + MCP). In dev the "Try Pro" preview pill may still toggle `pro`.
-  let { pro, licenseKey, memberId } = await resolvePro(event)
+  let { pro, licenseKey, memberId, wsId, role } = await resolvePro(event)
   if (!pro && process.env.NODE_ENV !== 'production' && body?.pro === true) {
     pro = true
   }
@@ -138,7 +139,7 @@ export default defineEventHandler(async (event) => {
   // Expiry — 0 means never; anything invalid falls back to 10 min
   const allowedTtls = pro ? PRO_TTLS : FREE_TTLS
   const requestedTtl = Number(body?.ttl)
-  const ttl = allowedTtls.includes(requestedTtl) ? requestedTtl : TTL_SECONDS
+  let ttl = allowedTtls.includes(requestedTtl) ? requestedTtl : TTL_SECONDS
 
   // Password (premium only) — client sends a PBKDF2-derived verifier.
   // p2 = standard shares; p3 = E2E shares (server only gets sha256(mix)).
@@ -163,6 +164,20 @@ export default defineEventHandler(async (event) => {
   if (pro) {
     const requested = Number(body?.maxReads)
     maxReads = READ_COUNTS.includes(requested) ? requested : 1
+  }
+
+  // Workspace share policy (Business): members and admins, never the owner.
+  let policy = null
+  if (memberId && wsId) {
+    const ws = await getWorkspace(wsId).catch(() => null)
+    if (ws) policy = workspacePolicy(ws)
+  }
+  if (policy) {
+    if (!policy.allowNeverExpire && ttl === 0) ttl = policy.maxExpiry || 3600
+    if (policy.maxExpiry > 0 && ttl > policy.maxExpiry) ttl = policy.maxExpiry
+    if (policy.requirePassword && !passwordHash) {
+      throw createError({ statusCode: 422, message: 'Your workspace requires a password on new links.' })
+    }
   }
 
   // Rate limiting — 10 sends per minute per person. Workspace members are
@@ -198,6 +213,9 @@ export default defineEventHandler(async (event) => {
   // Workspace members get the cap per person; solo Pro keeps the per-licence cap.
   let capKey: string | null = null
   if (rawCustom) {
+    if (policy && !policy.allowCustomCodes) {
+      throw createError({ statusCode: 403, message: 'Your workspace has disabled custom codes.' })
+    }
     if (!pro) {
       throw createError({ statusCode: 403, message: 'Custom codes are a Pro feature.' })
     }
@@ -314,6 +332,12 @@ export default defineEventHandler(async (event) => {
         ...(memberId ? { memberId } : {}),
       })
     } catch {}
+
+    // Workspace activity: who created what (metadata only, never content).
+    await auditShare(licenseKey, wsId, memberId, role, {
+      e: 'share.created',
+      meta: { code, kind: 'text', custom: !!customCode },
+    })
   }
 
   // Increment the aggregate, anonymous all-time share counter and a daily

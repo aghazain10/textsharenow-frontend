@@ -77,6 +77,16 @@ function headEventAt(raw: unknown): number | null {
   return null
 }
 
+function parseMeta(raw: unknown): { memberId?: string; createdAt?: number } | null {
+  if (typeof raw !== 'string' || !raw) return null
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const { pro, licenseKey, memberId, role } = await resolvePro(event)
@@ -132,6 +142,7 @@ export default defineEventHandler(async (event) => {
             ['GET', RECEIPT_OPENS_PREFIX + code],
             ['GET', RECEIPT_READS_PREFIX + code],
             ['LRANGE', RECEIPT_EVENTS_PREFIX + code, 0, 4],
+            ['GET', RECEIPT_PREFIX + code],
           ]),
         )
       : Promise.resolve([]),
@@ -145,6 +156,7 @@ export default defineEventHandler(async (event) => {
             ['GET', RECEIPT_OPENS_PREFIX + code],
             ['GET', RECEIPT_DOWNLOADS_PREFIX + code],
             ['LRANGE', RECEIPT_EVENTS_PREFIX + code, 0, 4],
+            ['GET', RECEIPT_PREFIX + code],
           ]),
         )
       : Promise.resolve([]),
@@ -155,7 +167,7 @@ export default defineEventHandler(async (event) => {
   const staleTransfers: string[] = []
 
   codes.forEach((code, i) => {
-    const offset = i * 7
+    const offset = i * 8
     const raw = results[offset]?.result
     const ttl = results[offset + 1]?.result
     const reads = results[offset + 2]?.result
@@ -163,6 +175,7 @@ export default defineEventHandler(async (event) => {
     const opens = Number.parseInt(String(results[offset + 4]?.result ?? '0'), 10) || 0
     const receiptReads = Number.parseInt(String(results[offset + 5]?.result ?? '0'), 10) || 0
     const lastEventAt = headEventAt(results[offset + 6]?.result)
+    const receiptMeta = parseMeta(results[offset + 7]?.result)
 
     if (typeof raw !== 'string' || !raw || ttl === -2) {
       stale.push(code)
@@ -191,6 +204,8 @@ export default defineEventHandler(async (event) => {
     shares.push({
       kind: 'text',
       code,
+      memberId: receiptMeta?.memberId ?? null,
+      createdAt: receiptMeta?.createdAt ?? null,
       custom: customCodes.has(code),
       ttl: seconds >= 0 ? seconds : null,
       expiresAt: seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : null,
@@ -208,7 +223,7 @@ export default defineEventHandler(async (event) => {
   })
 
   transferCodes.forEach((code, i) => {
-    const offset = i * 6
+    const offset = i * 7
     const raw = transferResults[offset]?.result
     const ttl = transferResults[offset + 1]?.result
     if (typeof raw !== 'string' || !raw || ttl === -2) {
@@ -231,10 +246,13 @@ export default defineEventHandler(async (event) => {
     const opens = Number.parseInt(String(transferResults[offset + 3]?.result ?? '0'), 10) || 0
     const downloads = Number.parseInt(String(transferResults[offset + 4]?.result ?? '0'), 10) || 0
     const lastEventAt = headEventAt(transferResults[offset + 5]?.result)
+    const receiptMeta = parseMeta(transferResults[offset + 6]?.result)
 
     shares.push({
       kind: 'transfer',
       code,
+      memberId: receiptMeta?.memberId ?? null,
+      createdAt: receiptMeta?.createdAt ?? null,
       custom: false,
       ttl: seconds >= 0 ? seconds : null,
       expiresAt: seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : null,
