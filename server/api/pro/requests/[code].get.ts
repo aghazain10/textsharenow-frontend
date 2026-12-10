@@ -16,7 +16,7 @@ import { licenseHash } from '../../../utils/proStorage'
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const rawCode = String(getRouterParam(event, 'code') || '').trim()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required.' })
   }
@@ -28,6 +28,12 @@ export default defineEventHandler(async (event) => {
   }
   const { code, meta } = found
   if (meta.owner !== licHash) {
+    throw createError({ statusCode: 404, message: 'That request link is gone (or expired).' })
+  }
+  // Submission contents are private to the person who created the request.
+  const creator = meta.memberId || null
+  const canRead = creator ? creator === memberId : !memberId
+  if (!canRead) {
     throw createError({ statusCode: 404, message: 'That request link is gone (or expired).' })
   }
 

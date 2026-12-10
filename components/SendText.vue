@@ -87,11 +87,12 @@
                         autocapitalize="off"
                         autocorrect="off"
                         spellcheck="false"
-                        placeholder="Custom code (optional)"
                         aria-label="Custom code (Pro)"
                         class="w-full rounded-md border border-line bg-bg px-2.5 py-1 text-[12px] text-ink placeholder:text-muted/70 !outline-none"
                         :class="isPro ? '' : 'cursor-pointer'"
-                        :readonly="!isPro"
+                        :readonly="!isPro || !customCodesAllowed"
+                        :disabled="!customCodesAllowed"
+                        :placeholder="customCodesAllowed ? 'Custom code (optional)' : 'Custom codes are off'"
                         @focus="onCustomFocus"
                         @click="onCustomFocus"
                     />
@@ -122,11 +123,12 @@
                 </p>
             </Transition>
 
+            <p v-if="policyNote" class="mx-5 mb-2 text-[12px] text-muted">{{ policyNote }}</p>
             <p v-if="error" class="mx-5 mb-2 flex items-center gap-2 text-[14px] text-bad" role="alert">
                 <TsnIcon name="alert" class="h-4 w-4 shrink-0" />{{ error }}
             </p>
             <div class="flex flex-wrap items-center gap-3 px-3 pb-3 pl-5 pt-3">
-                <ExpirySelect v-model="ttl" placement="send_text" :free-limit="3600" />
+                <ExpirySelect v-model="ttl" placement="send_text" :free-limit="3600" :max-ttl="maxTtl" :allow-never="allowNever" />
                 <button
                     type="button"
                     role="switch"
@@ -170,7 +172,7 @@
 </template>
 
 <script setup>
-import { DEFAULT_EXPIRY } from "~/utils/expiry.js";
+import { DEFAULT_EXPIRY, expiryLabel } from "~/utils/expiry.js";
 import { READ_OPTIONS, DEFAULT_READS } from "~/utils/reads.js";
 import { FREE_MAX_CHARS, PRO_MAX_CHARS } from "~/utils/premium.js";
 import { hashPassword } from "~/utils/hash.js";
@@ -179,12 +181,30 @@ import { normalizeCustomCode, isValidCustomCode } from "~/utils/customCode.js";
 
 const API_BASE = useRuntimeConfig().public.API_BASE;
 import { trackEvent, trackLimitHit, PRO_FEATURES } from "~/composables/useAnalytics.js";
-const { isPro } = usePremium();
+const { isPro, workspace } = usePremium();
 const { open: openProModal } = useProModal();
 const text = ref("");
 const code = ref("");
 const qrUrl = ref("");
 const ttl = ref(DEFAULT_EXPIRY); // seconds, 0 = never
+// Workspace policy (Business): cap lifetime, require passwords, allow codes.
+const policy = computed(() => workspace.value?.policy || null);
+const maxTtl = computed(() => policy.value?.maxExpiry || 0);
+const allowNever = computed(() => policy.value?.allowNeverExpire !== false);
+const customCodesAllowed = computed(() => policy.value?.allowCustomCodes !== false);
+const policyNote = computed(() => {
+    if (!policy.value) return "";
+    const bits = [];
+    if (policy.value.maxExpiry) bits.push(`links expire within ${expiryLabel(policy.value.maxExpiry)}`);
+    if (policy.value.requirePassword) bits.push("a password is required");
+    if (policy.value.allowNeverExpire === false) bits.push("never-expire links are off");
+    if (policy.value.allowCustomCodes === false) bits.push("custom codes are off");
+    return bits.length ? `Workspace policy: ${bits.join(" · ")}.` : "";
+});
+watch([maxTtl, allowNever], () => {
+    if (maxTtl.value && ttl.value > maxTtl.value) ttl.value = maxTtl.value;
+    if (!allowNever.value && ttl.value === 0) ttl.value = maxTtl.value || 3600;
+});
 const maxReads = ref(DEFAULT_READS); // 1, 5, 10 or 0 = unlimited
 const password = ref("");
 const customCode = ref("");
@@ -349,8 +369,14 @@ async function send() {
         error.value = `Text cannot exceed ${maxChars.value.toLocaleString("en-US")} characters.`;
         return;
     }
+    if (policy.value?.requirePassword && !password.value) {
+        error.value = "Your workspace requires a password on new links.";
+        pwInput.value?.focus();
+        return;
+    }
     loading.value = true;
     error.value = "";
+    if (!customCodesAllowed.value) customCode.value = "";
     try {
         const body = { ttl: ttl.value, pro: isPro.value };
         let shareKey = "";

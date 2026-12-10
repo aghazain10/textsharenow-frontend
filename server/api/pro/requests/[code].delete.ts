@@ -21,7 +21,7 @@ import { licenseHash } from '../../../utils/proStorage'
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const rawCode = String(getRouterParam(event, 'code') || '').trim()
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required.' })
   }
@@ -35,6 +35,12 @@ export default defineEventHandler(async (event) => {
   const { code, meta } = found
   if (meta.owner !== licHash) {
     throw createError({ statusCode: 404, message: 'That request link is gone (or expired).' })
+  }
+  // Only the creator can close a request (and its submissions).
+  const creator = meta.memberId || null
+  const canDelete = creator ? creator === memberId : !memberId
+  if (!canDelete) {
+    throw createError({ statusCode: 403, message: 'Only the person who created this request can close it.' })
   }
 
   await upstash(config, ['DEL', REQUEST_PREFIX + code])

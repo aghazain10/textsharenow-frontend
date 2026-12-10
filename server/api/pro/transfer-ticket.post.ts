@@ -27,6 +27,7 @@ import {
 } from '~~/utils/premium'
 import { isBlockedFile, normalizeTransferPath } from '~~/utils/filePolicy'
 import { resolvePro } from '../../utils/pro'
+import { getWorkspace, workspacePolicy } from '../../utils/team'
 import { rateIdentity } from '../../utils/rateLimit'
 import {
   licenseHash,
@@ -47,7 +48,7 @@ type TransferFile = {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey, memberId, plan } = await resolvePro(event)
+  const { pro, licenseKey, memberId, plan, wsId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({
       statusCode: 403,
@@ -65,12 +66,19 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const expires = Number(body?.expires)
+  let expires = Number(body?.expires)
   const enc = body?.enc === true
   const rawFiles = Array.isArray(body?.files) ? body.files : []
 
   if (!FILE_TTLS.includes(expires)) {
     throw createError({ statusCode: 422, message: 'Choose a file expiry of 10 min, 30 min, 1 h, 1 day, 7 days, or 30 days.' })
+  }
+
+  // Workspace cap on link lifetime (members/admins; owner exempt).
+  if (memberId && wsId) {
+    const ws = await getWorkspace(wsId).catch(() => null)
+    const policy = ws ? workspacePolicy(ws) : null
+    if (policy?.maxExpiry && expires > policy.maxExpiry) expires = policy.maxExpiry
   }
   if (!rawFiles.length || rawFiles.length > PRO_MAX_FILES) {
     throw createError({

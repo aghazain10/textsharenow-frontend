@@ -36,6 +36,28 @@ const AUDIT_MAX = 200
 const LAST_SEEN_REFRESH = 60 * 60 // write at most hourly
 
 export type Role = 'owner' | 'admin' | 'member'
+
+export type WorkspacePolicy = {
+  /** Maximum link lifetime in seconds. 0 = no cap. */
+  maxExpiry: number
+  /** Require a password on new text shares. */
+  requirePassword: boolean
+  /** Allow links that never expire. */
+  allowNeverExpire: boolean
+  /** Allow members to pick a custom code. */
+  allowCustomCodes: boolean
+}
+
+export const DEFAULT_POLICY: WorkspacePolicy = {
+  maxExpiry: 0,
+  requirePassword: false,
+  allowNeverExpire: true,
+  allowCustomCodes: true,
+}
+
+export function workspacePolicy(workspace: Workspace): WorkspacePolicy {
+  return { ...DEFAULT_POLICY, ...(workspace.settings?.policy || {}) }
+}
 export type WorkspaceStatus = 'active' | 'grace' | 'suspended'
 
 export type Workspace = {
@@ -49,7 +71,7 @@ export type Workspace = {
   endsAt?: string | null
   /** Unix seconds of the last Gumroad billing check (throttles re-checks). */
   licCheckedAt?: number | null
-  settings: { whiteLabel: boolean; logo?: string | null }
+  settings: { whiteLabel: boolean; logo?: string | null; policy?: Partial<WorkspacePolicy> }
 }
 
 export type Member = {
@@ -235,7 +257,7 @@ export async function createWorkspace(
   return workspace
 }
 
-export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspace, 'name' | 'status' | 'graceUntil' | 'renewsAt' | 'endsAt' | 'licCheckedAt'>> & { whiteLabel?: boolean; logo?: string | null }): Promise<Workspace | null> {
+export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspace, 'name' | 'status' | 'graceUntil' | 'renewsAt' | 'endsAt' | 'licCheckedAt'>> & { whiteLabel?: boolean; logo?: string | null; policy?: WorkspacePolicy }): Promise<Workspace | null> {
   const workspace = await getWorkspace(wsId)
   if (!workspace) return null
   const next: Workspace = {
@@ -250,6 +272,7 @@ export async function updateWorkspace(wsId: string, patch: Partial<Pick<Workspac
       ...workspace.settings,
       ...(patch.whiteLabel !== undefined ? { whiteLabel: !!patch.whiteLabel } : {}),
       ...(patch.logo !== undefined ? { logo: patch.logo } : {}),
+      ...(patch.policy !== undefined ? { policy: patch.policy } : {}),
     },
   }
   await setJson(wsKey(wsId), next)

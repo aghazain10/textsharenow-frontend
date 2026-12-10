@@ -22,18 +22,25 @@
  * decides whether to show the Team tab.
  */
 import { resolvePro, maskEmail } from '../../utils/pro'
-import { workspaceForLicense } from '../../utils/team'
+import { getWorkspace, workspaceForLicense, workspacePolicy } from '../../utils/team'
 
 export default defineEventHandler(async (event) => {
   const { pro, via, plan, email, renewsAt, endsAt, wsId, wsName, wsStatus, role, licenseKey } = await resolvePro(event)
 
-  let workspace: { id: string; name: string; role: string; status: string } | null = null
+  let workspace: { id: string; name: string; role: string; status: string; policy?: unknown } | null = null
   if (wsId && wsName && role) {
-    workspace = { id: wsId, name: wsName, role, status: wsStatus || 'active' }
+    let policy = null
+    try {
+      const found = await getWorkspace(wsId)
+      if (found) policy = workspacePolicy(found)
+    } catch {}
+    workspace = { id: wsId, name: wsName, role, status: wsStatus || 'active', ...(policy ? { policy } : {}) }
   } else if (pro && licenseKey) {
     try {
       const found = await workspaceForLicense(licenseKey)
-      if (found) workspace = { id: found.id, name: found.name, role: 'owner', status: found.status }
+      if (found) {
+        workspace = { id: found.id, name: found.name, role: 'owner', status: found.status, policy: workspacePolicy(found) }
+      }
     } catch {}
   }
 

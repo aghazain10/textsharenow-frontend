@@ -17,6 +17,7 @@ import {
   listMembers,
   pendingInvites,
   workspaceLimits,
+  workspacePolicy,
 } from '../../utils/team'
 import { getRequestConfig, getActiveDomainForOwner, listOwnerDomains } from '../../utils/domains'
 import { licenseHash, planLiveFiles, planStorageCap, readLedger } from '../../utils/proStorage'
@@ -47,6 +48,7 @@ export default defineEventHandler(async (event) => {
       endsAt: workspace.endsAt ?? null,
       whiteLabel: !!workspace.settings?.whiteLabel,
       logo: workspace.settings?.logo || null,
+      policy: workspacePolicy(workspace),
     },
     role: access.role,
     limits: {

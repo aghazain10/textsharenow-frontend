@@ -335,6 +335,73 @@
                             </div>
                         </div>
 
+                        <!-- Policies -->
+                        <div v-else-if="tab === 'policies'" class="space-y-4">
+                            <div class="tile">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">Link policy</h3>
+                                        <p class="mt-1 text-[13px] text-muted">Applies to members and admins on new links. The workspace owner is exempt.</p>
+                                    </div>
+                                    <span class="rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium text-muted">Owner only</span>
+                                </div>
+
+                                <template v-if="isOwner">
+                                    <div class="mt-5 grid gap-5 lg:grid-cols-2">
+                                        <label class="grid gap-1.5 text-[13px] font-medium text-muted">
+                                            Maximum link lifetime
+                                            <select v-model.number="policyForm.maxExpiry" class="field !py-2">
+                                                <option :value="0">No limit</option>
+                                                <option :value="3600">1 hour</option>
+                                                <option :value="86400">1 day</option>
+                                                <option :value="604800">7 days</option>
+                                                <option :value="2592000">30 days</option>
+                                            </select>
+                                            <span class="text-[12px] font-normal text-muted">Longer choices are clamped automatically; nothing breaks.</span>
+                                        </label>
+
+                                        <div class="grid gap-3">
+                                            <label class="flex items-start gap-2.5 rounded-lg border border-line p-3">
+                                                <input v-model="policyForm.requirePassword" type="checkbox" class="mt-0.5 h-4 w-4 accent-brand" />
+                                                <span>
+                                                    <span class="block text-[14px] font-medium text-ink">Require a password on text links</span>
+                                                    <span class="block text-[12px] text-muted">Members must protect new text shares. File transfers have no password option.</span>
+                                                </span>
+                                            </label>
+                                            <label class="flex items-start gap-2.5 rounded-lg border border-line p-3">
+                                                <input v-model="policyForm.allowNeverExpire" type="checkbox" class="mt-0.5 h-4 w-4 accent-brand" />
+                                                <span>
+                                                    <span class="block text-[14px] font-medium text-ink">Allow links that never expire</span>
+                                                    <span class="block text-[12px] text-muted">Turn this off to force a lifetime on every new link.</span>
+                                                </span>
+                                            </label>
+                                            <label class="flex items-start gap-2.5 rounded-lg border border-line p-3">
+                                                <input v-model="policyForm.allowCustomCodes" type="checkbox" class="mt-0.5 h-4 w-4 accent-brand" />
+                                                <span>
+                                                    <span class="block text-[14px] font-medium text-ink">Allow custom codes</span>
+                                                    <span class="block text-[12px] text-muted">Custom codes are memorable but easier to guess.</span>
+                                                </span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <p v-if="policyError" class="mt-4 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-[13px] text-bad" role="alert">{{ policyError }}</p>
+                                    <div class="mt-5 flex flex-wrap items-center gap-3">
+                                        <button type="button" class="btn-primary" :disabled="policySaving" @click="savePolicy">
+                                            {{ policySaving ? "Saving…" : "Save policy" }}
+                                        </button>
+                                        <p v-if="policySaved" class="text-[13px] font-medium text-ok">Saved.</p>
+                                    </div>
+                                </template>
+                                <p v-else class="mt-4 text-[13px] text-muted">Only the owner can change the link policy.</p>
+                            </div>
+
+                            <div class="tile text-[13px] leading-6 text-muted">
+                                <p><strong class="text-ink">What it changes.</strong> The cap applies to new text shares and file transfers created by members and admins; the owner is exempt so support and recovery work are never blocked.</p>
+                                <p class="mt-1">The server enforces every rule, and the composer shows the active policy before sending.</p>
+                            </div>
+                        </div>
+
                         <!-- Branding -->
                         <div v-else-if="tab === 'branding'" class="grid gap-4 lg:grid-cols-5">
                             <div class="tile lg:col-span-2">
@@ -714,6 +781,7 @@ const TABS = [
     { id: "overview", label: "Overview" },
     { id: "members", label: "Members" },
     { id: "domains", label: "Domains" },
+    { id: "policies", label: "Policies" },
     { id: "branding", label: "Branding" },
     { id: "billing", label: "Billing" },
     { id: "activity", label: "Activity" },
@@ -769,6 +837,10 @@ const activityActor = ref("all");
 const activityDays = ref(30);
 const onboardingHidden = ref(false);
 const logoBusy = ref(false);
+const policyForm = ref({ maxExpiry: 0, requirePassword: false, allowNeverExpire: true, allowCustomCodes: true });
+const policySaving = ref(false);
+const policyError = ref("");
+const policySaved = ref(false);
 const memberDrawer = ref(null);
 const memberDrawerLoading = ref(false);
 const resending = ref("");
@@ -1195,6 +1267,7 @@ async function load() {
     try {
         const res = await $fetch("/api/team");
         data.value = res;
+        if (res?.workspace?.policy) policyForm.value = { ...policyForm.value, ...res.workspace.policy };
         renameTo.value = res?.workspace?.name || "";
         try {
             onboardingHidden.value = localStorage.getItem(`tsn-team-onboarding:${res?.workspace?.id}`) === "1";
@@ -1446,6 +1519,34 @@ async function saveLogo(logo) {
         toast(e?.data?.message || "Couldn't save the logo.", "bad");
     }
 }
+
+async function savePolicy() {
+    if (policySaving.value) return;
+    policySaving.value = true;
+    policyError.value = "";
+    policySaved.value = false;
+    try {
+        const body = { ...policyForm.value };
+        if (!body.allowNeverExpire && !body.maxExpiry) body.maxExpiry = 3600;
+        const res = await $fetch("/api/team", { method: "PATCH", body: { policy: body } });
+        if (data.value?.workspace) data.value.workspace.policy = res.workspace.policy;
+        policyForm.value = { ...res.workspace.policy };
+        policySaved.value = true;
+        setTimeout(() => (policySaved.value = false), 3000);
+        toast("Link policy updated.");
+    } catch (e) {
+        policyError.value = e?.data?.message || "Couldn't save the policy.";
+    } finally {
+        policySaving.value = false;
+    }
+}
+
+watch(
+    () => policyForm.value.allowNeverExpire,
+    (value) => {
+        if (!value && !policyForm.value.maxExpiry) policyForm.value.maxExpiry = 3600;
+    },
+);
 
 async function leaveWorkspace() {
     const ok = await askConfirm({

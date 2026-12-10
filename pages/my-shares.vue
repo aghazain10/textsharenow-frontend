@@ -228,6 +228,7 @@
                             <div>
                                 <h2 class="text-[22px] font-semibold tracking-[-0.03em] text-ink">Incoming requests</h2>
                                 <p class="mt-1 text-[14px] text-muted">Ask anyone for something — text (or, for Pro, files) — and collect it here. No account needed for them.</p>
+                                <p v-if="isWorkspaceAdmin" class="mt-1 text-[12px] text-muted">Submissions stay private to the person who created the request — admins see metadata only.</p>
                             </div>
                             <button type="button" class="btn-primary" @click="createOpen = !createOpen">
                                 {{ createOpen ? "Close" : "New request" }}
@@ -287,7 +288,7 @@
 
                         <p v-if="requestsError" class="mt-4 rounded-lg border border-bad/30 bg-bad/5 px-4 py-3 text-[13px] text-bad" role="alert">{{ requestsError }}</p>
 
-                        <div v-if="loading && !requests.length" class="tile mt-5 flex items-center gap-3 text-[13px] text-muted">
+                        <div v-if="requestsLoading && !requests.length" class="tile mt-5 flex items-center gap-3 text-[13px] text-muted">
                             <span class="h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true" />Loading requests…
                         </div>
 
@@ -300,6 +301,10 @@
                                             <span v-if="r.label" class="max-w-[34ch] truncate text-[13px] text-muted" :title="r.label">{{ r.label }}</span>
                                             <span v-if="!r.live" class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">Expired</span>
                                             <span v-if="r.files" class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">Files</span>
+                                            <span v-if="isWorkspaceAdmin" class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">
+                                                <span class="grid h-4 w-4 place-items-center rounded-full bg-surface text-[8px] font-bold text-ink">{{ initials(ownerName(r)) }}</span>
+                                                {{ ownerName(r) }}
+                                            </span>
                                         </div>
                                         <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
                                             <span>{{ r.submissions }} received · {{ r.left }} of {{ r.max }} left</span>
@@ -312,13 +317,18 @@
                                             <TsnIcon :name="copied === r.code ? 'check' : 'copy'" class="h-4 w-4" stroke="2" />
                                             {{ copied === r.code ? "Copied" : "Copy link" }}
                                         </button>
-                                        <button type="button" class="btn-ghost !h-9 !px-3" @click="toggleRequestDetail(r)">
-                                            <TsnIcon :name="expanded === r.code ? 'chevron-down' : 'arrow'" class="h-4 w-4" stroke="1.8" />
-                                            {{ expanded === r.code ? "Hide" : "Open" }}
-                                        </button>
-                                        <button type="button" class="btn-icon text-muted hover:!text-bad" :aria-label="`Delete request ${r.code}`" @click="deleteRequest(r)">
-                                            <TsnIcon name="trash" class="h-4 w-4" stroke="1.8" />
-                                        </button>
+                                        <template v-if="r.mine">
+                                            <button type="button" class="btn-ghost !h-9 !px-3" @click="toggleRequestDetail(r)">
+                                                <TsnIcon :name="expanded === r.code ? 'chevron-down' : 'arrow'" class="h-4 w-4" stroke="1.8" />
+                                                {{ expanded === r.code ? "Hide" : "Open" }}
+                                            </button>
+                                            <button type="button" class="btn-icon text-muted hover:!text-bad" :aria-label="`Delete request ${r.code}`" @click="deleteRequest(r)">
+                                                <TsnIcon name="trash" class="h-4 w-4" stroke="1.8" />
+                                            </button>
+                                        </template>
+                                        <span v-else class="inline-flex items-center gap-1.5 text-[12px] text-muted">
+                                            <TsnIcon name="lock" class="h-3.5 w-3.5" stroke="1.8" />Private to {{ ownerName(r) }}
+                                        </span>
                                     </div>
                                 </div>
                                 <div v-if="expanded === r.code" class="mt-3 border-t border-line pt-3">
@@ -349,7 +359,7 @@
                             </li>
                         </ul>
                         <p v-if="!requestsLoading && !requests.length" class="mt-4 text-center text-[13px] text-muted">
-                            No requests yet. Create one — "send me your address" — and share the link anywhere.
+                            {{ isWorkspaceAdmin ? "No requests in this workspace yet." : "No requests yet. Create one and share the link anywhere." }}
                         </p>
                     </section>
 
@@ -638,6 +648,7 @@ async function deleteRequest(r) {
 }
 
 async function toggleRequestDetail(r) {
+    if (!r.mine) return;
     if (expanded.value === r.code) {
         expanded.value = "";
         return;

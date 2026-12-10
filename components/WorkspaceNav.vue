@@ -54,7 +54,12 @@ const workspaceItems = computed(() => {
         { id: "overview", label: "Overview", to: "/team", icon: "dashboard" },
         { id: "members", label: "People", to: "/team?tab=members", icon: "users" },
         { id: "domains", label: "Domains", to: "/team?tab=domains", icon: "globe" },
-        ...(props.role === "owner" ? [{ id: "branding", label: "Branding", to: "/team?tab=branding", icon: "shield" }] : []),
+        ...(props.role === "owner"
+            ? [
+                { id: "policies", label: "Policies", to: "/team?tab=policies", icon: "lock" },
+                { id: "branding", label: "Branding", to: "/team?tab=branding", icon: "shield" },
+              ]
+            : []),
         { id: "billing", label: "Billing", to: "/team?tab=billing", icon: "clipboard" },
         { id: "activity", label: "Activity", to: "/team?tab=activity", icon: "clock" },
     ];

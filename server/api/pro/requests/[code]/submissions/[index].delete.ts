@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 422, message: 'Invalid submission index.' })
   }
 
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required.' })
   }
@@ -28,6 +28,11 @@ export default defineEventHandler(async (event) => {
 
   const found = await loadRequest(config, rawCode)
   if (!found || found.meta.owner !== licHash) {
+    throw createError({ statusCode: 404, message: 'That request link is gone (or expired).' })
+  }
+  const creator = found.meta.memberId || null
+  const canRead = creator ? creator === memberId : !memberId
+  if (!canRead) {
     throw createError({ statusCode: 404, message: 'That request link is gone (or expired).' })
   }
   const code = found.code
