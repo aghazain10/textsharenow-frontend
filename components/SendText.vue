@@ -188,7 +188,7 @@ const code = ref("");
 const qrUrl = ref("");
 const ttl = ref(DEFAULT_EXPIRY); // seconds, 0 = never
 // Workspace policy (Business): cap lifetime, require passwords, allow codes.
-const policy = computed(() => workspace.value?.policy || null);
+const policy = computed(() => (workspace.value?.role === "owner" ? null : workspace.value?.policy || null));
 const maxTtl = computed(() => policy.value?.maxExpiry || 0);
 const allowNever = computed(() => policy.value?.allowNeverExpire !== false);
 const customCodesAllowed = computed(() => policy.value?.allowCustomCodes !== false);

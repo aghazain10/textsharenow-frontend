@@ -179,7 +179,7 @@ const code = ref("");
 const qrUrl = ref("");
 const error = ref("");
 const expires = ref(DEFAULT_EXPIRY);
-const policy = computed(() => workspace.value?.policy || null);
+const policy = computed(() => (workspace.value?.role === "owner" ? null : workspace.value?.policy || null));
 const maxTtl = computed(() => policy.value?.maxExpiry || 0);
 const policyNote = computed(() => {
     if (!policy.value?.maxExpiry) return "";
