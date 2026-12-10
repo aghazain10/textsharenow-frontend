@@ -43,6 +43,7 @@ import { createReceipt } from '../utils/receipts'
 import { licenseHash } from '../utils/proStorage'
 import { encryptAtRest } from '../utils/cipher'
 import { bindShareToDomain, getActiveDomainForOwner, getRequestConfig } from '../utils/domains'
+import { auditShare } from '../utils/team'
 
 const CHARSET     = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_LENGTH = 5
@@ -111,7 +112,7 @@ export default defineEventHandler(async (event) => {
   // Entitlement. Never trust the client in production — Pro comes from the
   // signed pro session cookie (browser) or Authorization: Bearer <license-key>
   // (API + MCP). In dev the "Try Pro" preview pill may still toggle `pro`.
-  let { pro, licenseKey, memberId } = await resolvePro(event)
+  let { pro, licenseKey, memberId, wsId, role } = await resolvePro(event)
   if (!pro && process.env.NODE_ENV !== 'production' && body?.pro === true) {
     pro = true
   }
@@ -314,6 +315,12 @@ export default defineEventHandler(async (event) => {
         ...(memberId ? { memberId } : {}),
       })
     } catch {}
+
+    // Workspace activity: who created what (metadata only, never content).
+    await auditShare(licenseKey, wsId, memberId, role, {
+      e: 'share.created',
+      meta: { code, kind: 'text', custom: !!customCode },
+    })
   }
 
   // Increment the aggregate, anonymous all-time share counter and a daily

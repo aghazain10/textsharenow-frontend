@@ -1,6 +1,13 @@
 <template>
     <div>
-        <AppPageHeader :meta="headerMeta" :title="headerTitle" :lead="headerLead">
+        <WorkspaceShell
+            :meta="headerMeta"
+            :title="headerTitle"
+            :lead="headerLead"
+            :nav="!!(isPro && workspace)"
+            :active="workspace?.role === 'member' ? 'home' : tab"
+            :role="workspace?.role || null"
+        >
             <template #avatar>
                 <span v-if="workspace" class="mt-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-surface-2 text-[15px] font-bold text-brand">
                     {{ initials(workspace.name) }}
@@ -29,35 +36,6 @@
                 <NuxtLink to="/my-shares" class="btn-primary">New share</NuxtLink>
             </template>
 
-            <template v-if="isPro && workspace && workspace.role !== 'member'" #nav>
-                <nav class="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Workspace sections">
-                    <button
-                        v-for="t in TABS"
-                        :key="t.id"
-                        type="button"
-                        role="tab"
-                        :aria-selected="tab === t.id"
-                        class="-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[14px] font-medium transition-colors"
-                        :class="tab === t.id ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink'"
-                        @click="tab = t.id"
-                    >
-                        {{ t.label }}
-                        <span
-                            v-if="t.id === 'members' && counts.members"
-                            class="rounded-full bg-surface-2 px-1.5 text-[11px] font-semibold text-muted"
-                            :title="counts.invites ? `${counts.invites} pending invite${counts.invites === 1 ? '' : 's'}` : undefined"
-                        >{{ counts.members }}</span>
-                        <span
-                            v-if="t.id === 'domains' && counts.domains"
-                            class="rounded-full bg-surface-2 px-1.5 text-[11px] font-semibold text-muted"
-                        >{{ counts.domains }}</span>
-                    </button>
-                </nav>
-            </template>
-        </AppPageHeader>
-
-        <section class="mx-auto max-w-6xl px-4 pb-10 pt-6">
-            <div>
                 <div v-if="!checked" class="tile flex items-center gap-3 text-[14px] text-muted">
                     <span class="h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true" />
                     Checking your workspace…
@@ -351,87 +329,9 @@
 
                         <!-- Domains -->
                         <div v-else-if="tab === 'domains'" class="space-y-4">
-                            <div class="tile">
-                                <div class="flex flex-wrap items-center justify-between gap-3">
-                                    <div>
-                                        <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">Custom domains</h3>
-                                        <p class="mt-1 text-[13px] text-muted">{{ counts.domains }} of {{ domainLimit }} used · shared by the whole workspace</p>
-                                    </div>
-                                    <NuxtLink to="/my-shares" class="btn-ghost">Manage in My Shares</NuxtLink>
-                                </div>
-
-                                <div v-if="domains.length" class="mt-4 grid gap-3">
-                                    <article v-for="d in domains" :key="d.host" class="rounded-lg border border-line p-3.5">
-                                        <div class="flex flex-wrap items-center justify-between gap-2">
-                                            <div class="flex min-w-0 items-center gap-2.5">
-                                                <TsnIcon name="globe" class="h-4 w-4 shrink-0 text-muted" />
-                                                <p class="truncate text-[14px] font-medium text-ink">{{ d.host }}</p>
-                                                <span v-if="d.isDefault" class="rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">Default</span>
-                                            </div>
-                                            <span class="rounded-full border px-2.5 py-0.5 text-[12px] font-medium" :class="domainStatus(d.status).cls">{{ domainStatus(d.status).label }}</span>
-                                        </div>
-
-                                        <ol v-if="d.status !== 'suspended'" class="mt-3 flex flex-wrap items-center gap-y-1 text-[12px]">
-                                            <li v-for="(s, i) in domainSteps(d)" :key="s.label" class="flex items-center">
-                                                <span
-                                                    class="grid h-5 w-5 place-items-center rounded-full border text-[10px] font-semibold"
-                                                    :class="s.state === 'done' ? 'border-ok/30 bg-ok/10 text-ok' : s.state === 'current' ? 'border-brand bg-brand/10 text-brand' : 'border-line text-muted'"
-                                                >
-                                                    <TsnIcon v-if="s.state === 'done'" name="check" class="h-3 w-3" stroke="3" />
-                                                    <template v-else>{{ i + 1 }}</template>
-                                                </span>
-                                                <span class="ml-1.5" :class="s.state === 'todo' ? 'text-muted' : 'text-ink'">{{ s.label }}</span>
-                                                <span v-if="i < domainSteps(d).length - 1" class="mx-2 h-px w-5 bg-line" aria-hidden="true" />
-                                            </li>
-                                        </ol>
-
-                                        <div v-if="d.status === 'pending_txt'" class="mt-3 rounded-md border border-line bg-surface-2/60 p-2.5">
-                                            <p class="text-[12px] font-semibold text-ink">Ownership TXT record</p>
-                                            <p class="mt-1 break-all text-[12px] text-muted">{{ d.txtName }} → {{ d.txtValue }}</p>
-                                            <button type="button" class="btn-ghost mt-2 !h-7 !px-2 !text-[12px]" @click="copy(d.txtValue, d.txtName)">
-                                                {{ copied === d.txtName ? "Copied" : "Copy value" }}
-                                            </button>
-                                        </div>
-
-                                        <div v-if="d.certTxtName" class="mt-2 rounded-md border border-line bg-surface-2/60 p-2.5">
-                                            <p class="text-[12px] font-semibold text-ink">Certificate validation TXT record</p>
-                                            <p class="mt-1 break-all text-[12px] text-muted">{{ d.certTxtName }} → {{ d.certTxtValue }}</p>
-                                            <button type="button" class="btn-ghost mt-2 !h-7 !px-2 !text-[12px]" @click="copy(d.certTxtValue, d.certTxtName)">
-                                                {{ copied === d.certTxtName ? "Copied" : "Copy value" }}
-                                            </button>
-                                        </div>
-
-                                        <p v-if="d.status === 'pending_cert'" class="mt-2 text-[12px] text-muted">DNS is verified. The TLS certificate is being issued automatically.</p>
-                                        <p v-if="d.lastError" class="mt-2 text-[12px] text-bad">{{ d.lastError }}</p>
-
-                                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-                                            <p class="text-[12px] text-muted">TLS is issued automatically once DNS resolves.</p>
-                                            <div class="flex gap-2">
-                                                <button type="button" class="btn-ghost !h-7 !px-2 !text-[12px]" :disabled="loading" @click="load">Check again</button>
-                                                <NuxtLink to="/my-shares" class="btn-ghost !h-7 !px-2 !text-[12px]">Manage</NuxtLink>
-                                            </div>
-                                        </div>
-                                    </article>
-                                </div>
-
-                                <div v-else class="mt-4 rounded-lg border border-dashed border-line p-6 text-center">
-                                    <TsnIcon name="globe" class="mx-auto h-6 w-6 text-muted" />
-                                    <p class="mt-2 text-[14px] font-medium text-ink">No custom domain yet</p>
-                                    <p class="mx-auto mt-1 max-w-[46ch] text-[13px] text-muted">Point a subdomain like links.yourcompany.com at TextShareNow with a CNAME. TLS is issued automatically.</p>
-                                    <NuxtLink to="/my-shares" class="btn-primary mt-4 !h-9">Add a domain</NuxtLink>
-                                </div>
-
-                                <p class="mt-4 text-[13px] text-muted">Members can use the workspace domain, but only owners and admins can add or remove domains.</p>
-                            </div>
-
-                            <div class="tile">
-                                <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">How it works</h3>
-                                <ol class="mt-3 grid gap-2 text-[14px] leading-6 text-muted">
-                                    <li>1. Add the subdomain in My Shares → Domain.</li>
-                                    <li>2. Create the CNAME record it shows at your DNS provider.</li>
-                                    <li>3. Wait for verification and the certificate (usually minutes).</li>
-                                    <li>4. Set it as default so every new link uses it.</li>
-                                </ol>
+                            <DomainPanel embedded />
+                            <div class="tile text-[13px] leading-6 text-muted">
+                                <p><strong class="text-ink">Shared by the whole workspace.</strong> New links use the default domain. Members can see it, but only owners and admins can add or remove a domain.</p>
                             </div>
                         </div>
 
@@ -632,8 +532,7 @@
                         </div>
                     </template>
                 </template>
-            </div>
-        </section>
+        </WorkspaceShell>
 
         <!-- Invite modal -->
         <div v-if="inviteOpen" class="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="presentation" @click.self="closeInvite">
@@ -820,7 +719,26 @@ const TABS = [
     { id: "activity", label: "Activity" },
 ];
 
-const tab = ref("overview");
+const route = useRoute();
+const router = useRouter();
+const TAB_IDS = TABS.map((t) => t.id);
+const initialTab = TAB_IDS.includes(String(route.query.tab)) ? String(route.query.tab) : "overview";
+const tab = ref(initialTab);
+watch(
+    () => route.query.tab,
+    (value) => {
+        const next = TAB_IDS.includes(String(value)) ? String(value) : "overview";
+        if (tab.value !== next) tab.value = next;
+    },
+);
+watch(tab, (value) => {
+    const current = String(route.query.tab || "");
+    if ((value === "overview" && !current) || current === value) return;
+    const query = { ...route.query };
+    if (value === "overview") delete query.tab;
+    else query.tab = value;
+    router.replace({ query });
+});
 const data = ref(null);
 const audit = ref([]);
 const auditLoading = ref(false);
@@ -918,6 +836,7 @@ const inviteRoles = computed(() => [
 const activityFilters = [
     { id: "all", label: "All" },
     { id: "people", label: "People" },
+    { id: "shares", label: "Shares" },
     { id: "billing", label: "Billing" },
     { id: "workspace", label: "Workspace" },
 ];
@@ -1137,6 +1056,9 @@ function auditLabel(e) {
         if (meta.name) return `Workspace renamed to “${meta.name}”`;
         return "Workspace settings updated";
     }
+    if (e.e === "share.created") return `Created a ${meta.kind === "transfer" ? "file transfer" : "text share"}${meta.code ? ` (${meta.code})` : ""}`;
+    if (e.e === "share.updated") return `Edited ${meta.code || "a share"}${meta.fields ? ` — ${String(meta.fields).split(",").join(", ")}` : ""}`;
+    if (e.e === "share.revoked") return `Revoked ${meta.code || "a share"}`;
     if (e.e === "member.invited") return meta.email ? `Invited ${meta.email}` : "Invite link created";
     if (e.e === "member.joined") return meta.email ? `${meta.email} joined` : "A member joined";
     if (e.e === "member.removed") return meta.member ? `Removed ${meta.member}` : "Member removed";
@@ -1146,11 +1068,13 @@ function auditLabel(e) {
 
 function eventCategory(e) {
     if (e.e.startsWith("member.") || e.e.startsWith("invite.")) return "people";
+    if (e.e.startsWith("share.")) return "shares";
     if (e.e.includes("suspended") || e.e.includes("reactivated")) return "billing";
     return "workspace";
 }
 
 function auditIcon(e) {
+    if (e.e.startsWith("share.")) return e.meta?.kind === "transfer" ? "file" : "link";
     if (e.e === "workspace.updated" && e.meta?.whiteLabel !== undefined) return "shield";
     if (e.e === "workspace.updated" && e.meta?.name) return "edit";
     if (e.e === "member.invited") return "mail";

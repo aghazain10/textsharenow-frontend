@@ -29,6 +29,20 @@ never see the key.
 Re-activating with the same key after a lapse brings the workspace back online.
 Do not activate the same key in two different workspaces; the key maps to one.
 
+## Navigation
+
+Team and My Shares share one workspace shell: a sidebar on desktop and a
+horizontal strip on mobile.
+
+- **Work**: *Shares* (your own links; owners/admins see **All shares**) and
+  *Requests*.
+- **Workspace** (owner/admin): Overview, People, Domains, Branding, Billing,
+  Activity. Members see a single *Workspace* home with their role and a link
+  to My Shares.
+
+Owners and admins see every workspace share with its creator, plus search,
+type/person filters and bulk revoke. Members only ever see their own links.
+
 ## Invites
 
 - Owner/admin → Team → Invite. Choose role and (optionally) email.
@@ -63,12 +77,13 @@ hides "Powered by TextShareNow" and shows your **logo** above the code box.
 ## Audit trail
 
 Team → Activity shows metadata events only: workspace created/updated/suspended/
-reactivated, member invited/joined/removed/left/role changed, invite revoked.
+reactivated, member invited/joined/removed/left/role changed, invite revoked,
+and share created/edited/revoked (with the person who did it).
 Each row names the event and the person it affected (for example "Invited
 sam@acme.com", "White-label turned on"), grouped by day.
 
-Filters: category, person and date range (7/30/90 days or all time). **Export
-CSV** downloads exactly the filtered view. It never contains shared text or file
+Filters: category (including **Shares**), person and date range (7/30/90 days or
+all time). **Export CSV** downloads exactly the filtered view. It never contains shared text or file
 contents. Events are capped at the 200 most recent and expire after 1 year.
 
 ## Roles
@@ -90,7 +105,8 @@ remove other admins; members can leave on their own.
 
 ## Domains
 
-- My Shares → Domain panel (only visible with a workspace/Pro).
+- Team → Domains (workspace shell → Workspace → Domains). Solo Pro manages
+  domains from My Shares instead, where the panel stays visible.
 - Add `links.company.com`, add the shown CNAME at your DNS provider, wait for
   verification and TLS activation.
 - One active domain can be the workspace default; new links use it. Members

@@ -21,11 +21,12 @@ import {
   ATTEMPTS_PREFIX,
 } from '../../utils/shareCode'
 import { closeReceipt } from '../../utils/receipts'
+import { auditShare } from '../../utils/team'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
 
-  const { pro, licenseKey } = await resolvePro(event)
+  const { pro, licenseKey, memberId, wsId, role } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to delete a share.' })
   }
@@ -58,6 +59,10 @@ export default defineEventHandler(async (event) => {
   await upstash(config, ['DEL', ATTEMPTS_PREFIX + found.code])
   await upstash(config, ['SREM', ownerKey, found.code])
   try { await closeReceipt(config, found.code, 'deleted') } catch {}
+  await auditShare(licenseKey, wsId, memberId, role, {
+    e: 'share.revoked',
+    meta: { code: found.code, kind: 'text' },
+  })
 
   // Free the custom-code cap slot if this was a custom code.
   try {

@@ -38,13 +38,14 @@ import { licenseHash } from '../../../utils/proStorage'
 import { P2_RE, P3_RE, PBKDF2_ITERATIONS } from '~~/utils/hash'
 import { PRO_MAX_CHARS } from '~~/utils/premium'
 import { recordReceiptUpdate } from '../../../utils/receipts'
+import { auditShare } from '../../../utils/team'
 
 const PRO_TTLS    = [600, 1800, 3600, 86400, 604800, 2592000, 0]
 const READ_COUNTS = [1, 5, 10, 0]
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey, memberId } = await resolvePro(event)
+  const { pro, licenseKey, memberId, wsId, role } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({ statusCode: 403, message: 'Pro is required to edit this share.' })
   }
@@ -250,6 +251,11 @@ export default defineEventHandler(async (event) => {
   } catch {
     // The share is already updated; the receipt is a nice-to-have event.
   }
+
+  await auditShare(licenseKey, wsId, memberId, role, {
+    e: 'share.updated',
+    meta: { code: found.code, fields: changedFields.join(',') },
+  })
 
   return {
     ok: true,

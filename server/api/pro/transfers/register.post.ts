@@ -21,6 +21,7 @@ import {
   transferOwnerKey,
 } from '../../../utils/proTransfers'
 import { createTransferReceipt } from '../../../utils/receipts'
+import { audit, auditActor, workspaceForLicenseHash } from '../../../utils/team'
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
@@ -124,6 +125,20 @@ export default defineEventHandler(async (event) => {
       notify: pending.notify === true,
       ...(memberId ? { memberId } : {}),
     })
+  } catch {
+    // Non-critical.
+  }
+
+  // Workspace activity: who created the transfer (metadata only).
+  try {
+    const workspace = await workspaceForLicenseHash(owner)
+    if (workspace) {
+      await audit(workspace.id, {
+        e: 'share.created',
+        actor: await auditActor(workspace.id, memberId || null, 'member'),
+        meta: { code, kind: 'transfer' },
+      })
+    }
   } catch {
     // Non-critical.
   }

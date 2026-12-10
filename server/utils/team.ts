@@ -408,11 +408,45 @@ export function inviteUrl(event: any, token: string): string {
 
 export type AuditActor = { id: string; name: string; role: Role }
 
+/** Resolve the audit actor for a share action (owner or workspace member). */
+export async function auditActor(
+  wsId: string,
+  memberId: string | null | undefined,
+  role: Role | null | undefined,
+): Promise<AuditActor> {
+  if (memberId) {
+    const member = await getMember(wsId, memberId).catch(() => null)
+    const name = member?.name && member.name !== 'Owner' ? member.name : member?.email || 'Member'
+    return { id: memberId, name, role: role === 'admin' ? 'admin' : 'member' }
+  }
+  return { id: 'owner', name: 'Owner', role: 'owner' }
+}
+
 export type AuditEvent = {
   t: number
   e: string
   actor: AuditActor | null
   meta?: Record<string, string | number | boolean | null>
+}
+
+/**
+ * Record a share event for the licence's workspace. Owner cookie sessions do
+ * not carry wsId, so resolve it from the key when needed. Best-effort.
+ */
+export async function auditShare(
+  licenseKey: string,
+  wsId: string | null | undefined,
+  memberId: string | null | undefined,
+  role: Role | null | undefined,
+  event: Pick<AuditEvent, 'e' | 'meta'>,
+): Promise<void> {
+  try {
+    const id = wsId || (await workspaceForLicense(licenseKey))?.id
+    if (!id) return
+    await audit(id, { ...event, actor: await auditActor(id, memberId, role) })
+  } catch {
+    // Audit is a courtesy, never a blocker.
+  }
 }
 
 export async function audit(wsId: string, event: Omit<AuditEvent, 't'>): Promise<void> {

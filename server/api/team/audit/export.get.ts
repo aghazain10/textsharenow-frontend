@@ -7,8 +7,9 @@
 import { requireTeam } from '../../../utils/teamAuth'
 import { listAudit } from '../../../utils/team'
 
-function category(e: any): 'people' | 'billing' | 'workspace' {
+function category(e: any): 'people' | 'shares' | 'billing' | 'workspace' {
   if (String(e.e).startsWith('member.') || String(e.e).startsWith('invite.')) return 'people'
+  if (String(e.e).startsWith('share.')) return 'shares'
   if (String(e.e).includes('suspended') || String(e.e).includes('reactivated')) return 'billing'
   return 'workspace'
 }
