@@ -46,6 +46,7 @@ export default defineEventHandler(async (event) => {
       renewsAt: workspace.renewsAt ?? null,
       endsAt: workspace.endsAt ?? null,
       whiteLabel: !!workspace.settings?.whiteLabel,
+      logo: workspace.settings?.logo || null,
     },
     role: access.role,
     limits: {

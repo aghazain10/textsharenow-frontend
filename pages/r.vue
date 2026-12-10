@@ -6,7 +6,10 @@
             <h1 class="text-[clamp(2.2rem,6vw,3.4rem)] font-bold leading-[1.05] tracking-[-0.045em]">Receive Text or Files</h1>
             <p class="mx-auto mt-4 max-w-[44ch] text-[17px] leading-relaxed text-muted">Type the 5-character code from your other device. Text is copied to your clipboard, single files download straight away, and multi-file transfers let you pick what you need.</p>
         </div>
-        <div class="receive-card tool-glow mx-auto mt-10 w-full max-w-xl rounded-xl border border-line bg-surface p-3 sm:p-4">
+        <div v-if="logo" data-custom-only class="mx-auto mb-6 mt-2 flex justify-center">
+            <img :src="logo" alt="" class="h-10 w-auto max-w-[220px] object-contain" />
+        </div>
+        <div class="receive-card tool-glow mx-auto w-full max-w-xl rounded-xl border border-line bg-surface p-3 sm:p-4" :class="logo ? 'mt-4' : 'mt-10'">
             <ReceiveCode :initial-code="code" :initial-kind="kind" />
         </div>
         <p data-custom-hide class="mx-auto mt-6 max-w-xl text-center text-[14px] text-muted">
@@ -39,12 +42,14 @@ const kind = ref("");
 // "Powered by TextShareNow" footer. Defaults to showing it; the endpoint is
 // host-jailed and any error fails branded rather than broken.
 const whiteLabel = ref(false);
+const logo = ref(null);
 const clean = (v) => (v || "").toString().trim().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30);
 
 onMounted(async () => {
     try {
         const brand = await $fetch("/api/domain/brand");
         whiteLabel.value = !!brand?.whiteLabel;
+        logo.value = brand?.logo || null;
     } catch {}
 });
 
