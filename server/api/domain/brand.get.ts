@@ -15,7 +15,7 @@
 import { getDomainRecord, getRequestConfig, hostFromEvent, isCustomHost } from '../../utils/domains'
 import { workspaceForLicenseHash } from '../../utils/team'
 
-const DEFAULT = { whiteLabel: false, name: null as string | null }
+const DEFAULT = { whiteLabel: false, name: null as string | null, logo: null as string | null }
 
 export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'public, max-age=300')
@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
     return {
       whiteLabel: !!workspace.settings?.whiteLabel,
       name: workspace.name || null,
+      logo: workspace.settings?.logo || null,
     }
   } catch {
     return DEFAULT

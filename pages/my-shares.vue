@@ -1,15 +1,19 @@
 <template>
     <div>
-        <PageHero
+        <AppPageHeader
             :meta="workspace ? `${workspace.name} · ${workspace.role}` : 'Pro dashboard'"
             title="My shares"
             :lead="workspace
-                ? 'Create and manage your text shares and multi-file transfers. Your links use the workspace’s domain, and only you and workspace admins can see their metadata — never their contents.'
-                : 'Manage the text shares and multi-file transfers created with your Pro license. Edit a live link instead of sending a new one — change the text, extend the expiry, top up reads or remove the password. Open a private receipt for opens, reads and downloads, or delete it. No account needed — your license key is the credential.'"
-        />
+                ? 'Create and manage your shares and transfers. Your links use the workspace’s domain, and only you and workspace admins can see their metadata — never their contents.'
+                : 'Manage the text shares and transfers created with your Pro license: edit live links, open receipts, or delete them.'"
+        >
+            <template v-if="workspace" #badges>
+                <span class="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink">Business</span>
+            </template>
+        </AppPageHeader>
 
-        <section class="section">
-            <div class="wrap">
+        <section class="mx-auto max-w-6xl px-4 pb-10 pt-6">
+            <div>
                 <div v-if="!checked" class="tile flex items-center gap-3 text-[14px] text-muted">
                     <span class="h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true" />
                     Checking your Pro status…

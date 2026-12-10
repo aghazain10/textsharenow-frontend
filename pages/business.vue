@@ -120,6 +120,81 @@
             </div>
         </section>
 
+        <!-- Inside the dashboard (CSS product mock) -->
+        <section class="section border-t border-line" aria-labelledby="inside-title">
+            <div class="wrap">
+                <div class="max-w-2xl">
+                    <h2 id="inside-title" class="section-title">Inside the workspace</h2>
+                    <p class="section-lead">A real dashboard, not a settings page bolted onto a checkout: people, domains, branding, billing and activity in one place.</p>
+                </div>
+                <div class="mt-10 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+                    <div class="flex items-center gap-1.5 border-b border-line bg-surface-2/60 px-4 py-2.5">
+                        <span class="h-2.5 w-2.5 rounded-full bg-line" aria-hidden="true" />
+                        <span class="h-2.5 w-2.5 rounded-full bg-line" aria-hidden="true" />
+                        <span class="h-2.5 w-2.5 rounded-full bg-line" aria-hidden="true" />
+                        <span class="ml-3 rounded bg-bg px-2 py-0.5 text-[11px] text-muted">textsharenow.com/team</span>
+                    </div>
+                    <div class="p-4 sm:p-6">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line bg-brand/10 text-[13px] font-bold text-brand">AC</span>
+                                <div>
+                                    <p class="text-[15px] font-semibold text-ink">Acme Inc.</p>
+                                    <p class="text-[11px] text-muted">12 of 100 members · 2 of 5 domains</p>
+                                </div>
+                            </div>
+                            <span class="rounded-full border border-ok/30 bg-ok/5 px-2 py-0.5 text-[11px] font-medium text-ok">Active</span>
+                        </div>
+                        <div class="mt-4 flex gap-4 overflow-hidden border-b border-line text-[12px]">
+                            <span class="-mb-px border-b-2 border-brand pb-2 font-medium text-ink">Overview</span>
+                            <span class="pb-2 text-muted">Members</span>
+                            <span class="pb-2 text-muted">Domains</span>
+                            <span class="pb-2 text-muted">Branding</span>
+                            <span class="hidden pb-2 text-muted sm:inline">Billing</span>
+                            <span class="hidden pb-2 text-muted sm:inline">Activity</span>
+                        </div>
+                        <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <div class="rounded-lg border border-line p-3">
+                                <p class="text-[11px] text-muted">Members</p>
+                                <p class="mt-1 text-[16px] font-semibold text-ink">12 <span class="text-[11px] font-normal text-muted">/ 100</span></p>
+                            </div>
+                            <div class="rounded-lg border border-line p-3">
+                                <p class="text-[11px] text-muted">Domains</p>
+                                <p class="mt-1 text-[16px] font-semibold text-ink">2 <span class="text-[11px] font-normal text-muted">/ 5</span></p>
+                            </div>
+                            <div class="rounded-lg border border-line p-3">
+                                <p class="text-[11px] text-muted">Storage</p>
+                                <p class="mt-1 text-[16px] font-semibold text-ink">1.2 GB <span class="text-[11px] font-normal text-muted">/ 10 GB</span></p>
+                            </div>
+                            <div class="rounded-lg border border-line p-3">
+                                <p class="text-[11px] text-muted">Live transfers</p>
+                                <p class="mt-1 text-[16px] font-semibold text-ink">8 <span class="text-[11px] font-normal text-muted">/ 500</span></p>
+                            </div>
+                        </div>
+                        <div class="mt-3 grid gap-2 sm:grid-cols-3">
+                            <div class="rounded-lg border border-line p-3 sm:col-span-2">
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">Recent activity</p>
+                                <div class="mt-2 space-y-2 text-[12px]">
+                                    <p class="flex items-center gap-2 text-ink"><span class="h-1.5 w-1.5 rounded-full bg-brand" />White-label turned on <span class="ml-auto text-[11px] text-muted">2h ago</span></p>
+                                    <p class="flex items-center gap-2 text-ink"><span class="h-1.5 w-1.5 rounded-full bg-brand" />Invited sam@acme.com <span class="ml-auto text-[11px] text-muted">5h ago</span></p>
+                                    <p class="flex items-center gap-2 text-ink"><span class="h-1.5 w-1.5 rounded-full bg-brand" />Domain links.acme.com activated <span class="ml-auto text-[11px] text-muted">Yesterday</span></p>
+                                </div>
+                            </div>
+                            <div class="rounded-lg border border-line p-3">
+                                <p class="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">Your team</p>
+                                <div class="mt-2 space-y-2 text-[12px]">
+                                    <p class="flex items-center gap-2 text-ink"><span class="grid h-5 w-5 place-items-center rounded-full bg-brand/10 text-[9px] font-bold text-brand">OW</span>Owner</p>
+                                    <p class="flex items-center gap-2 text-ink"><span class="grid h-5 w-5 place-items-center rounded-full bg-surface-2 text-[9px] font-bold text-muted">AV</span>Ava · Admin</p>
+                                    <p class="flex items-center gap-2 text-ink"><span class="grid h-5 w-5 place-items-center rounded-full bg-surface-2 text-[9px] font-bold text-muted">MI</span>Mia · Member</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <p class="mt-3 text-[12px] text-muted">Illustrative workspace. Your dashboard shows your own members, domains and usage.</p>
+            </div>
+        </section>
+
         <!-- How to use -->
         <section class="section" aria-labelledby="how-title">
             <div class="wrap grid gap-12 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -375,6 +450,18 @@
                 </div>
             </div>
         </section>
+
+        <!-- Mobile sticky CTA: the page is long and the buy path must stay reachable. -->
+        <div class="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:hidden">
+            <div class="flex items-center gap-3">
+                <div class="min-w-0 flex-1">
+                    <p class="text-[13px] font-semibold text-ink">$30/month · 7-day trial</p>
+                    <p class="truncate text-[11px] text-muted">$300/year · no refunds after trial</p>
+                </div>
+                <a :href="businessHref('monthly')" class="btn-primary shrink-0 !h-9">Start free trial</a>
+            </div>
+        </div>
+        <div class="h-20 sm:hidden" aria-hidden="true" />
     </div>
 </template>
 

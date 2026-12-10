@@ -34,10 +34,42 @@ Do not activate the same key in two different workspaces; the key maps to one.
 - Owner/admin → Team → Invite. Choose role and (optionally) email.
 - The invite is valid for **7 days**. The UI shows a copyable link even when
   email delivery is unavailable.
+- **Resend** re-sends the email for the same link (button only appears when the
+  invite has an email). **Revoke** kills the link immediately.
 - If the invite has an email, the person must enter that address to join.
 - Join page: `/join?token=...` → name → member session (`tsn_member`, 60 days).
 - Removing a member revokes access on their next request (no session store to
   purge). They can rejoin only with a new invite.
+
+## Members
+
+- Click a person in Team → Members to open their detail drawer: role, joined
+  date, last active, live share count and custom codes used (out of 20).
+- Admins see counts and metadata only — never the contents of anyone's shares.
+- Search filters by name or email. Roles are changed inline; removal asks for
+  confirmation and keeps the person's existing links in the workspace.
+
+## White-label
+
+Owner → Team → Branding. When enabled, `/r` on the workspace's custom domains
+hides "Powered by TextShareNow" and shows your **logo** above the code box.
+
+- Upload a PNG, JPEG or WebP (downscaled in the browser; stored inline with the
+  workspace, so there is no separate file host or bucket).
+- Upload, replace or remove the logo from the same panel; the preview updates
+  immediately.
+- The brand response is cached for up to 5 minutes on the receive page.
+
+## Audit trail
+
+Team → Activity shows metadata events only: workspace created/updated/suspended/
+reactivated, member invited/joined/removed/left/role changed, invite revoked.
+Each row names the event and the person it affected (for example "Invited
+sam@acme.com", "White-label turned on"), grouped by day.
+
+Filters: category, person and date range (7/30/90 days or all time). **Export
+CSV** downloads exactly the filtered view. It never contains shared text or file
+contents. Events are capped at the 200 most recent and expire after 1 year.
 
 ## Roles
 
@@ -64,19 +96,6 @@ remove other admins; members can leave on their own.
 - One active domain can be the workspace default; new links use it. Members
   inherit the workspace default automatically.
 - Members see the domain list but cannot change it.
-
-## White-label
-
-Owner → Team → White-label. When enabled, `/r` on the workspace's custom
-domains hides "Powered by TextShareNow". Logo/name customization is v1.1.
-The toggle is cached for up to 5 minutes on the receive page.
-
-## Audit trail
-
-Team → Audit shows metadata events only: workspace created/updated/suspended/
-reactivated, member invited/joined/removed/left/role changed, invite revoked.
-It never contains shared text or file contents. Events are capped at the 200
-most recent and expire after 1 year.
 
 ## Offboarding
 
@@ -109,7 +128,7 @@ request. Admin cannot read member content, and neither can we in Private mode.
 ## Known gaps (don't promise these)
 
 - Ownership transfer, workspace delete, in-app license swap (monthly ↔ annual),
-  per-member API tokens, SSO/SAML/SCIM, multiple workspaces, logo upload.
+  per-member API tokens, SSO/SAML/SCIM, multiple workspaces.
 - Grace period before suspension (currently immediate once Gumroad reports the
   subscription ended/cancelled).
 - Renewal/trial dates are not shown in the UI (Gumroad owns that calendar).

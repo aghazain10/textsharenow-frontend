@@ -1,13 +1,63 @@
 <template>
     <div>
-        <PageHero
-            meta="Business workspace"
-            title="Team"
-            lead="Your company workspace: people, roles, domains, branding and billing in one place. Members never see the license key, and nobody can read anyone else's content."
-        />
+        <AppPageHeader :meta="headerMeta" :title="headerTitle" :lead="headerLead">
+            <template #avatar>
+                <span v-if="workspace" class="mt-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-surface-2 text-[15px] font-bold text-brand">
+                    {{ initials(workspace.name) }}
+                </span>
+            </template>
+            <template #badges>
+                <span v-if="workspace" class="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink">Business</span>
+                <span v-if="workspace?.role === 'member'" class="rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium text-muted">Member</span>
+                <template v-else-if="workspace">
+                    <span class="hidden rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium text-muted sm:inline"> {{ roleLabel }}</span>
+                    <span class="rounded-full border px-2.5 py-0.5 text-[12px] font-medium" :class="statusChipClass">{{ statusLabel }}</span>
+                </template>
+            </template>
 
-        <section class="section">
-            <div class="wrap">
+            <template v-if="isPro && workspace && workspace.role !== 'member'" #actions>
+                <button type="button" class="btn-ghost hidden sm:inline-flex" title="Command menu (Ctrl or ⌘ K)" aria-label="Open command menu" @click="openPalette">
+                    <TsnIcon name="search" class="h-4 w-4" />
+                    <span class="text-[12px] text-muted">⌘K</span>
+                </button>
+                <button type="button" class="btn-ghost" :disabled="loading" @click="load">
+                    {{ loading ? (data ? "Refreshing…" : "Loading…") : "Refresh" }}
+                </button>
+                <NuxtLink to="/my-shares" class="btn-primary">New share</NuxtLink>
+            </template>
+            <template v-else-if="workspace" #actions>
+                <NuxtLink to="/my-shares" class="btn-primary">New share</NuxtLink>
+            </template>
+
+            <template v-if="isPro && workspace && workspace.role !== 'member'" #nav>
+                <nav class="flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Workspace sections">
+                    <button
+                        v-for="t in TABS"
+                        :key="t.id"
+                        type="button"
+                        role="tab"
+                        :aria-selected="tab === t.id"
+                        class="-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[14px] font-medium transition-colors"
+                        :class="tab === t.id ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink'"
+                        @click="tab = t.id"
+                    >
+                        {{ t.label }}
+                        <span
+                            v-if="t.id === 'members' && counts.members"
+                            class="rounded-full bg-surface-2 px-1.5 text-[11px] font-semibold text-muted"
+                            :title="counts.invites ? `${counts.invites} pending invite${counts.invites === 1 ? '' : 's'}` : undefined"
+                        >{{ counts.members }}</span>
+                        <span
+                            v-if="t.id === 'domains' && counts.domains"
+                            class="rounded-full bg-surface-2 px-1.5 text-[11px] font-semibold text-muted"
+                        >{{ counts.domains }}</span>
+                    </button>
+                </nav>
+            </template>
+        </AppPageHeader>
+
+        <section class="mx-auto max-w-6xl px-4 pb-10 pt-6">
+            <div>
                 <div v-if="!checked" class="tile flex items-center gap-3 text-[14px] text-muted">
                     <span class="h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true" />
                     Checking your workspace…
@@ -64,19 +114,8 @@
 
                 <!-- Plain employee -->
                 <template v-else-if="workspace.role === 'member'">
-                    <div class="flex items-center gap-3">
-                        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-[16px] font-bold text-brand">{{ initials(workspace.name) }}</span>
-                        <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <h2 class="truncate text-[22px] font-semibold tracking-[-0.03em] text-ink">{{ workspace.name }}</h2>
-                                <span class="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink">Business</span>
-                                <span class="rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium text-muted">Member</span>
-                            </div>
-                            <p class="mt-1 text-[13px] text-muted">You're a member of this workspace.</p>
-                        </div>
-                    </div>
-                    <div class="tile mt-5 max-w-2xl">
-                        <h2 class="text-[22px] font-semibold tracking-[-0.03em] text-ink">You're in {{ workspace.name }}</h2>
+                    <div class="tile max-w-2xl">
+                        <h2 class="text-[20px] font-semibold tracking-[-0.02em] text-ink">You're in {{ workspace.name }}</h2>
                         <p class="mt-2 max-w-[54ch] text-[15px] leading-7 text-muted">
                             Create and receive shares from <NuxtLink to="/my-shares" class="text-link">My Shares</NuxtLink>. Your links use the company's custom domain, and only you and the workspace admins can see their metadata — never their contents.
                         </p>
@@ -90,63 +129,21 @@
 
                 <!-- Owner / admin -->
                 <template v-else>
-                    <!-- Workspace header -->
-                    <div class="tile !p-5 sm:!p-6">
-                        <div class="flex flex-wrap items-start justify-between gap-4">
-                            <div class="flex min-w-0 items-center gap-3">
-                                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand/10 text-[16px] font-bold text-brand">{{ initials(workspace.name) }}</span>
-                                <div class="min-w-0">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <h2 class="truncate text-[22px] font-semibold tracking-[-0.03em] text-ink">{{ workspace.name }}</h2>
-                                        <span class="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[12px] font-semibold text-ink">Business</span>
-                                        <span class="rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium text-muted">{{ roleLabel }}</span>
-                                        <span class="rounded-full border px-2.5 py-0.5 text-[12px] font-medium" :class="statusChipClass">{{ statusLabel }}</span>
-                                    </div>
-                                    <p class="mt-1 text-[13px] text-muted">
-                                        {{ counts.members }} of {{ limits.members }} members
-                                        · {{ counts.invites }} pending invite{{ counts.invites === 1 ? "" : "s" }}
-                                        · {{ counts.domains }} of {{ domainLimit }} domains
-                                    </p>
-                                </div>
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                                <button type="button" class="btn-ghost hidden sm:inline-flex" title="Command menu (Ctrl or ⌘ K)" aria-label="Open command menu" @click="openPalette">
-                                    <TsnIcon name="search" class="h-4 w-4" />
-                                    <span class="text-[12px] text-muted">⌘K</span>
-                                </button>
-                                <button type="button" class="btn-ghost" :disabled="loading" @click="load">
-                                    {{ loading ? (data ? "Refreshing…" : "Loading…") : "Refresh" }}
-                                </button>
-                                <NuxtLink to="/my-shares" class="btn-primary">New share</NuxtLink>
-                            </div>
+                    <p v-if="error" class="rounded-lg border border-bad/30 bg-bad/5 px-4 py-3 text-[14px] text-bad" role="alert">{{ error }}</p>
+
+                    <div v-if="loading && !data" class="space-y-4">
+                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div v-for="i in 4" :key="i" class="tile h-24 animate-pulse bg-surface-2/60" />
                         </div>
-
-                        <nav class="mt-5 flex gap-1 overflow-x-auto border-t border-line pt-3" role="tablist" aria-label="Workspace sections">
-                            <button
-                                v-for="t in TABS"
-                                :key="t.id"
-                                type="button"
-                                role="tab"
-                                :aria-selected="tab === t.id"
-                                class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-2 text-[14px] font-medium transition-colors"
-                                :class="tab === t.id ? 'bg-surface-2 text-ink' : 'text-muted hover:text-ink'"
-                                @click="tab = t.id"
-                            >
-                                {{ t.label }}
-                                <span v-if="t.id === 'members' && counts.invites" class="rounded-full bg-brand/10 px-1.5 text-[11px] font-semibold text-brand">{{ counts.invites }}</span>
-                            </button>
-                        </nav>
-                    </div>
-
-                    <p v-if="error" class="mt-5 rounded-lg border border-bad/30 bg-bad/5 px-4 py-3 text-[14px] text-bad" role="alert">{{ error }}</p>
-
-                    <div v-if="loading && !data" class="mt-6 grid gap-4 lg:grid-cols-3">
-                        <div v-for="i in 3" :key="i" class="tile h-28 animate-pulse bg-surface-2/60" />
+                        <div class="grid gap-4 lg:grid-cols-3">
+                            <div class="tile h-80 animate-pulse bg-surface-2/60 lg:col-span-2" />
+                            <div class="tile h-80 animate-pulse bg-surface-2/60" />
+                        </div>
                     </div>
 
                     <template v-else>
                         <!-- Overview -->
-                        <div v-if="tab === 'overview'" class="mt-6 space-y-4">
+                        <div v-if="tab === 'overview'" class="space-y-4">
                             <div v-if="showOnboarding" class="tile">
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <div>
@@ -172,69 +169,104 @@
                                 </ul>
                             </div>
 
+                            <!-- Usage at a glance -->
                             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                                 <button type="button" class="tile flex flex-col items-start text-left transition-colors hover:bg-surface-2/40" @click="tab = 'members'">
                                     <span class="flex items-center gap-2 text-[13px] font-medium text-muted"><TsnIcon name="users" class="h-4 w-4" />Members</span>
-                                    <span class="mt-2 text-[26px] font-bold tracking-[-0.04em] text-ink">{{ counts.members }}<span class="text-[14px] font-medium text-muted"> / {{ limits.members }}</span></span>
-                                    <span class="mt-1 text-[12px] text-muted">{{ counts.invites }} pending invite{{ counts.invites === 1 ? "" : "s" }}</span>
+                                    <span class="mt-2 text-[24px] font-bold tracking-[-0.04em] text-ink">{{ counts.members }}<span class="text-[14px] font-medium text-muted"> / {{ limits.members }}</span></span>
+                                    <span class="mt-1 text-[12px] text-muted">{{ counts.invites ? `${counts.invites} pending invite${counts.invites === 1 ? "" : "s"}` : "No pending invites" }}</span>
                                 </button>
                                 <button type="button" class="tile flex flex-col items-start text-left transition-colors hover:bg-surface-2/40" @click="tab = 'domains'">
                                     <span class="flex items-center gap-2 text-[13px] font-medium text-muted"><TsnIcon name="globe" class="h-4 w-4" />Domains</span>
-                                    <span class="mt-2 text-[26px] font-bold tracking-[-0.04em] text-ink">{{ counts.domains }}<span class="text-[14px] font-medium text-muted"> / {{ domainLimit }}</span></span>
+                                    <span class="mt-2 text-[24px] font-bold tracking-[-0.04em] text-ink">{{ counts.domains }}<span class="text-[14px] font-medium text-muted"> / {{ domainLimit }}</span></span>
                                     <span class="mt-1 truncate text-[12px] text-muted">{{ defaultDomain || "No domain connected" }}</span>
                                 </button>
-                                <button type="button" class="tile flex flex-col items-start text-left transition-colors hover:bg-surface-2/40" @click="tab = 'branding'">
-                                    <span class="flex items-center gap-2 text-[13px] font-medium text-muted"><TsnIcon name="shield" class="h-4 w-4" />White-label</span>
-                                    <span class="mt-2 text-[26px] font-bold tracking-[-0.04em] text-ink">{{ data?.workspace?.whiteLabel ? "On" : "Off" }}</span>
-                                    <span class="mt-1 text-[12px] text-muted">on your custom domains</span>
+                                <button type="button" class="tile flex flex-col items-start text-left transition-colors hover:bg-surface-2/40" @click="tab = 'billing'">
+                                    <span class="flex items-center gap-2 text-[13px] font-medium text-muted"><TsnIcon name="folder" class="h-4 w-4" />Pooled storage</span>
+                                    <span class="mt-2 text-[24px] font-bold tracking-[-0.04em] text-ink">{{ formatBytes(usage.storageBytes) }}<span class="text-[14px] font-medium text-muted"> / {{ formatBytes(limits.storageBytes) }}</span></span>
+                                    <span class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                                        <span class="block h-full rounded-full" :class="meterClass(storagePct)" :style="{ width: storagePct + '%' }" />
+                                    </span>
                                 </button>
                                 <button type="button" class="tile flex flex-col items-start text-left transition-colors hover:bg-surface-2/40" @click="tab = 'billing'">
-                                    <span class="flex items-center gap-2 text-[13px] font-medium text-muted"><TsnIcon name="clipboard" class="h-4 w-4" />Plan</span>
-                                    <span class="mt-2 text-[26px] font-bold tracking-[-0.04em] text-ink">Business</span>
-                                    <span class="mt-1 text-[12px] text-muted">{{ statusLabel }} · billed via Gumroad</span>
+                                    <span class="flex items-center gap-2 text-[13px] font-medium text-muted"><TsnIcon name="file" class="h-4 w-4" />Live transfers</span>
+                                    <span class="mt-2 text-[24px] font-bold tracking-[-0.04em] text-ink">{{ usage.liveFiles }}<span class="text-[14px] font-medium text-muted"> / {{ limits.liveFiles }}</span></span>
+                                    <span class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                                        <span class="block h-full rounded-full" :class="meterClass(livePct)" :style="{ width: livePct + '%' }" />
+                                    </span>
                                 </button>
                             </div>
 
-                            <div class="grid gap-4 lg:grid-cols-2">
-                                <div class="tile">
+                            <div class="grid gap-4 lg:grid-cols-3">
+                                <div class="tile lg:col-span-2">
                                     <div class="flex items-center justify-between gap-3">
-                                        <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">Recent activity</h3>
+                                        <h3 class="text-[17px] font-semibold tracking-[-0.02em] text-ink">Recent activity</h3>
                                         <button type="button" class="text-[13px] font-medium text-brand hover:underline" @click="tab = 'activity'">View all</button>
                                     </div>
-                                    <ul v-if="recentAudit.length" class="mt-3 divide-y divide-line">
-                                        <li v-for="(e, i) in recentAudit" :key="i" class="flex items-start gap-2.5 py-2.5">
-                                            <span class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-2 text-muted"><TsnIcon :name="auditIcon(e)" class="h-3.5 w-3.5" /></span>
-                                            <div class="min-w-0 flex-1">
-                                                <p class="truncate text-[13px] text-ink">{{ auditLabel(e) }}</p>
-                                                <p class="text-[12px] text-muted">{{ e.actor?.name || "System" }} · {{ timeAgo(e.t) }}</p>
-                                            </div>
-                                        </li>
-                                    </ul>
-                                    <p v-else class="mt-3 text-[13px] text-muted">{{ auditLoading ? "Loading…" : "No activity yet." }}</p>
+                                    <div v-if="recentAuditGroups.length" class="mt-3">
+                                        <div v-for="g in recentAuditGroups" :key="g.key">
+                                            <p class="mt-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted first:mt-0">{{ g.label }}</p>
+                                            <ul class="mt-1 divide-y divide-line">
+                                                <li v-for="(e, i) in g.events" :key="i" class="flex items-start gap-3 py-2.5">
+                                                    <span class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-2 text-muted"><TsnIcon :name="auditIcon(e)" class="h-3.5 w-3.5" /></span>
+                                                    <div class="min-w-0 flex-1">
+                                                        <p class="truncate text-[13px] text-ink">{{ auditLabel(e) }}</p>
+                                                        <p class="text-[12px] text-muted">{{ e.actor?.name || "System" }} · {{ timeAgo(e.t) }}</p>
+                                                    </div>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                    <p v-else class="mt-3 text-[13px] text-muted">{{ auditLoading ? "Loading activity…" : "No activity yet. Invite a teammate or connect a domain to get started." }}</p>
                                 </div>
 
-                                <div class="tile">
-                                    <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">Quick actions</h3>
-                                    <div class="mt-3 grid gap-2">
-                                        <button type="button" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50" @click="openInvite">
-                                            <TsnIcon name="mail" class="h-4 w-4 text-muted" />Invite a teammate
-                                        </button>
-                                        <NuxtLink to="/my-shares" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50">
-                                            <TsnIcon name="globe" class="h-4 w-4 text-muted" />Add or manage a domain
-                                        </NuxtLink>
-                                        <button type="button" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50" @click="tab = 'branding'">
-                                            <TsnIcon name="shield" class="h-4 w-4 text-muted" />Configure white-label
-                                        </button>
-                                        <NuxtLink to="/my-shares" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50">
-                                            <TsnIcon name="dashboard" class="h-4 w-4 text-muted" />Create a new share
-                                        </NuxtLink>
+                                <div class="space-y-4">
+                                    <div class="tile">
+                                        <div class="flex items-center justify-between gap-3">
+                                            <h3 class="text-[17px] font-semibold tracking-[-0.02em] text-ink">Your team</h3>
+                                            <button type="button" class="text-[13px] font-medium text-brand hover:underline" @click="openInvite">Invite</button>
+                                        </div>
+                                        <ul v-if="members.length" class="mt-3 space-y-2.5">
+                                            <li v-for="m in members.slice(0, 5)" :key="m.id" class="flex items-center gap-2.5">
+                                                <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold" :class="avatarClass(m)">{{ initials(m.name) }}</span>
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="truncate text-[13px] font-medium text-ink">{{ displayName(m) }}<span v-if="m.isYou" class="font-normal text-muted"> (you)</span></p>
+                                                    <p class="truncate text-[12px] text-muted">{{ roleLabelFor(m.role) }} · {{ m.lastSeenAt ? timeAgo(m.lastSeenAt) : "Not yet active" }}</p>
+                                                </div>
+                                            </li>
+                                        </ul>
+                                        <p v-else class="mt-3 text-[13px] text-muted">No teammates yet.</p>
+                                        <button
+                                            v-if="members.length > 5"
+                                            type="button"
+                                            class="mt-3 text-[13px] font-medium text-muted hover:text-ink"
+                                            @click="tab = 'members'"
+                                        >View all {{ members.length }} members</button>
+                                    </div>
+
+                                    <div class="tile">
+                                        <h3 class="text-[17px] font-semibold tracking-[-0.02em] text-ink">Quick actions</h3>
+                                        <div class="mt-3 grid gap-2">
+                                            <button type="button" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50" @click="openInvite">
+                                                <TsnIcon name="mail" class="h-4 w-4 text-muted" />Invite a teammate
+                                            </button>
+                                            <button type="button" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50" @click="tab = 'domains'">
+                                                <TsnIcon name="globe" class="h-4 w-4 text-muted" />Manage domains
+                                            </button>
+                                            <button type="button" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50" @click="tab = 'branding'">
+                                                <TsnIcon name="shield" class="h-4 w-4 text-muted" />Configure white-label
+                                            </button>
+                                            <NuxtLink to="/my-shares" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50">
+                                                <TsnIcon name="dashboard" class="h-4 w-4 text-muted" />Create a new share
+                                            </NuxtLink>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Members -->
-                        <div v-else-if="tab === 'members'" class="mt-6 space-y-4">
+                        <div v-else-if="tab === 'members'" class="space-y-4">
                             <div class="tile">
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <div>
@@ -255,16 +287,16 @@
                                 </div>
                                 <ul class="divide-y divide-line">
                                     <li v-for="m in filteredMembers" :key="m.id" class="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_110px_120px_80px] sm:items-center sm:gap-3">
-                                        <div class="flex min-w-0 items-center gap-2.5">
+                                        <button type="button" class="flex min-w-0 items-center gap-2.5 text-left" :aria-label="`View ${m.name}`" @click="openMember(m)">
                                             <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold" :class="avatarClass(m)">{{ initials(m.name) }}</span>
                                             <div class="min-w-0">
                                                 <p class="truncate text-[14px] font-medium text-ink">
-                                                    {{ m.name }}
+                                                    {{ displayName(m) }}
                                                     <span v-if="m.isYou" class="text-[12px] font-normal text-muted">(you)</span>
                                                 </p>
                                                 <p class="truncate text-[13px] text-muted">{{ m.email || "No email" }}</p>
                                             </div>
-                                        </div>
+                                        </button>
                                         <div>
                                             <select
                                                 v-if="isOwner && m.role !== 'owner'"
@@ -301,9 +333,12 @@
                                         <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-dashed border-line text-muted"><TsnIcon name="mail" class="h-4 w-4" /></span>
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate text-[14px] font-medium text-ink">{{ i.email || "Shareable link" }}</p>
-                                            <p class="text-[13px] text-muted">{{ roleLabelFor(i.role) }} · {{ expiryText(i.expiresAt) }}</p>
+                                            <p class="text-[13px] text-muted">{{ roleLabelFor(i.role) }} · {{ expiryText(i.expiresAt) }}<span v-if="i.createdAt"> · sent {{ timeAgo(i.createdAt) }}</span></p>
                                         </div>
-                                        <div class="flex gap-2">
+                                        <div class="flex flex-wrap gap-2">
+                                            <button v-if="i.email" type="button" class="btn-ghost !h-8 !px-2.5 !text-[13px]" :disabled="resending === i.token" @click="resendInvite(i)">
+                                                {{ resending === i.token ? "Sending…" : "Resend" }}
+                                            </button>
                                             <button type="button" class="btn-ghost !h-8 !px-2.5 !text-[13px]" @click="copy(i.url, i.token)">
                                                 {{ copied === i.token ? "Copied" : "Copy link" }}
                                             </button>
@@ -315,7 +350,7 @@
                         </div>
 
                         <!-- Domains -->
-                        <div v-else-if="tab === 'domains'" class="mt-6 space-y-4">
+                        <div v-else-if="tab === 'domains'" class="space-y-4">
                             <div class="tile">
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <div>
@@ -401,10 +436,10 @@
                         </div>
 
                         <!-- Branding -->
-                        <div v-else-if="tab === 'branding'" class="mt-6 grid gap-4 lg:grid-cols-2">
-                            <div class="tile">
+                        <div v-else-if="tab === 'branding'" class="grid gap-4 lg:grid-cols-5">
+                            <div class="tile lg:col-span-2">
                                 <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">Workspace name</h3>
-                                <p class="mt-1 text-[13px] text-muted">Shown to members when they join. Never public.</p>
+                                <p class="mt-1 text-[13px] text-muted">Shown to members in the dashboard and on invite emails. Never public.</p>
                                 <form v-if="isOwner" class="mt-4 flex gap-2" @submit.prevent="renameWorkspace">
                                     <input v-model="renameTo" type="text" class="field" maxlength="60" placeholder="Workspace name" aria-label="Workspace name" />
                                     <button type="submit" class="btn-ghost shrink-0" :disabled="renaming">{{ renaming ? "Saving…" : "Save" }}</button>
@@ -413,11 +448,11 @@
                                 <p v-if="!isOwner" class="mt-3 text-[12px] text-muted">Only the owner can rename the workspace.</p>
                             </div>
 
-                            <div class="tile">
+                            <div class="tile lg:col-span-3">
                                 <div class="flex items-start justify-between gap-3">
                                     <div>
                                         <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">White-label</h3>
-                                        <p class="mt-1 text-[13px] text-muted">Hide “Powered by TextShareNow” on your custom domains.</p>
+                                        <p class="mt-1 text-[13px] text-muted">Your logo, no “Powered by TextShareNow”, on every custom domain.</p>
                                     </div>
                                     <button
                                         type="button"
@@ -433,11 +468,38 @@
                                     </button>
                                 </div>
 
+                                <div class="mt-4 flex flex-wrap items-center gap-4 rounded-lg border border-line bg-bg p-4">
+                                    <div class="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface">
+                                        <img v-if="workspaceLogo" :src="workspaceLogo" alt="Workspace logo" class="h-full w-full object-contain p-2" />
+                                        <span v-else class="text-[18px] font-bold text-brand">{{ initials(workspace.name) }}</span>
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-[14px] font-medium text-ink">{{ workspaceLogo ? "Logo uploaded" : "No logo yet" }}</p>
+                                        <p class="mt-0.5 text-[12px] text-muted">PNG, JPEG or WebP. Shown above the code box on your domains.</p>
+                                    </div>
+                                    <div v-if="isOwner" class="flex flex-wrap gap-2">
+                                        <label class="btn-ghost !h-8 cursor-pointer !text-[13px]">
+                                            {{ logoBusy ? "Uploading…" : workspaceLogo ? "Replace" : "Upload logo" }}
+                                            <input
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/webp"
+                                                class="sr-only"
+                                                :disabled="logoBusy"
+                                                @change="onLogoChange"
+                                            />
+                                        </label>
+                                        <button v-if="workspaceLogo" type="button" class="btn-ghost !h-8 !text-[13px] hover:!text-bad" :disabled="logoBusy" @click="saveLogo(null)">Remove</button>
+                                    </div>
+                                </div>
+
                                 <div class="mt-4 rounded-xl border border-line bg-bg p-4">
                                     <p class="text-center text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">Receive page preview</p>
-                                    <div class="mx-auto mt-3 max-w-[260px] rounded-lg border border-line bg-surface p-3 text-center">
-                                        <p class="text-[13px] font-medium text-ink">Receive Text or Files</p>
-                                        <div class="mx-auto mt-2 h-9 w-full rounded-md border border-line bg-bg" />
+                                    <div class="mx-auto mt-3 max-w-[300px] rounded-lg border border-line bg-surface p-4 text-center">
+                                        <img v-if="workspaceLogo" :src="workspaceLogo" alt="" class="mx-auto mb-3 h-8 w-auto max-w-[160px] object-contain" />
+                                        <p class="text-[14px] font-medium text-ink">Receive Text or Files</p>
+                                        <div class="mx-auto mt-2 flex justify-center gap-1">
+                                            <span v-for="i in 5" :key="i" class="grid h-8 w-6 place-items-center rounded border border-line bg-bg text-[12px] font-semibold text-ink">{{ ["Z","Q","W","D","L"][i-1] }}</span>
+                                        </div>
                                         <p v-if="!data?.workspace?.whiteLabel" class="mt-3 text-[11px] text-muted">Powered by TextShareNow</p>
                                         <p v-else class="mt-3 text-[11px] font-medium text-brand">Your brand only</p>
                                     </div>
@@ -447,7 +509,7 @@
                         </div>
 
                         <!-- Billing -->
-                        <div v-else-if="tab === 'billing'" class="mt-6 space-y-4">
+                        <div v-else-if="tab === 'billing'" class="space-y-4">
                             <div class="tile">
                                 <div class="flex flex-wrap items-start justify-between gap-4">
                                     <div>
@@ -517,33 +579,55 @@
                         </div>
 
                         <!-- Activity -->
-                        <div v-else-if="tab === 'activity'" class="mt-6">
+                        <div v-else-if="tab === 'activity'">
                             <div class="tile">
                                 <div class="flex flex-wrap items-center justify-between gap-3">
                                     <h3 class="text-[18px] font-semibold tracking-[-0.02em] text-ink">Activity</h3>
                                     <span class="text-[12px] text-muted">Metadata only · last 200 events · kept 1 year</span>
                                 </div>
-                                <div class="mt-3 flex flex-wrap gap-1.5">
-                                    <button
-                                        v-for="f in activityFilters"
-                                        :key="f.id"
-                                        type="button"
-                                        class="rounded-full border px-3 py-1 text-[13px] font-medium transition-colors"
-                                        :class="activityFilter === f.id ? 'border-brand bg-brand/10 text-brand' : 'border-line text-muted hover:text-ink'"
-                                        @click="activityFilter = f.id"
-                                    >{{ f.label }}</button>
+                                <div class="mt-3 flex flex-wrap items-center gap-2">
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button
+                                            v-for="f in activityFilters"
+                                            :key="f.id"
+                                            type="button"
+                                            class="rounded-full border px-3 py-1 text-[13px] font-medium transition-colors"
+                                            :class="activityFilter === f.id ? 'border-brand bg-brand/10 text-brand' : 'border-line text-muted hover:text-ink'"
+                                            @click="activityFilter = f.id"
+                                        >{{ f.label }}</button>
+                                    </div>
+                                    <span class="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+                                    <select v-model="activityActor" class="field !h-8 !w-auto !py-0 !text-[13px]" aria-label="Filter by person">
+                                        <option value="all">Everyone</option>
+                                        <option v-for="name in activityActors" :key="name" :value="name">{{ name }}</option>
+                                    </select>
+                                    <select v-model.number="activityDays" class="field !h-8 !w-auto !py-0 !text-[13px]" aria-label="Filter by date range">
+                                        <option :value="7">Last 7 days</option>
+                                        <option :value="30">Last 30 days</option>
+                                        <option :value="90">Last 90 days</option>
+                                        <option :value="365">Last year</option>
+                                        <option :value="0">All time</option>
+                                    </select>
+                                    <button type="button" class="btn-ghost !h-8 !text-[13px] sm:ml-auto" @click="exportAudit">
+                                        <TsnIcon name="download" class="h-3.5 w-3.5" />Export CSV
+                                    </button>
                                 </div>
-                                <ul v-if="filteredAudit.length" class="mt-4 divide-y divide-line">
-                                    <li v-for="(e, i) in filteredAudit" :key="i" class="flex items-start gap-3 py-3">
-                                        <span class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-2 text-muted"><TsnIcon :name="auditIcon(e)" class="h-3.5 w-3.5" /></span>
-                                        <div class="min-w-0 flex-1">
-                                            <p class="text-[14px] text-ink">{{ auditLabel(e) }}</p>
-                                            <p class="text-[12px] text-muted">{{ e.actor?.name || "System" }} · {{ timeAgo(e.t) }}</p>
-                                        </div>
-                                        <span class="shrink-0 text-[12px] text-muted">{{ formatDate(e.t) }}</span>
-                                    </li>
-                                </ul>
-                                <p v-else class="py-8 text-center text-[14px] text-muted">{{ auditLoading ? "Loading…" : "No activity in this category yet." }}</p>
+                                <div v-if="auditGroups.length" class="mt-4">
+                                    <div v-for="g in auditGroups" :key="g.key">
+                                        <p class="mt-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted first:mt-0">{{ g.label }}</p>
+                                        <ul class="mt-1 divide-y divide-line">
+                                            <li v-for="(e, i) in g.events" :key="i" class="flex items-start gap-3 py-3">
+                                                <span class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-2 text-muted"><TsnIcon :name="auditIcon(e)" class="h-3.5 w-3.5" /></span>
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="text-[14px] text-ink">{{ auditLabel(e) }}</p>
+                                                    <p class="text-[12px] text-muted">{{ e.actor?.name || "System" }} · {{ timeAgo(e.t) }}</p>
+                                                </div>
+                                                <span class="shrink-0 text-[12px] text-muted">{{ formatTime(e.t) }}</span>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                                <p v-else class="py-8 text-center text-[14px] text-muted">{{ auditLoading ? "Loading activity…" : "No activity matches these filters." }}</p>
                             </div>
                         </div>
                     </template>
@@ -597,6 +681,57 @@
                     </button>
                     <p v-if="lastEmailed" class="mt-2 text-[12px] text-ok">Email sent.</p>
                     <p v-else-if="lastInvite.email" class="mt-2 text-[12px] text-muted">Email could not be sent — copy the link instead.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Member detail drawer -->
+        <div v-if="memberDrawer" class="fixed inset-0 z-[55] flex items-end justify-center bg-black/50 p-4 sm:items-center" role="presentation" @click.self="closeMember">
+            <div class="w-full max-w-md rounded-xl border border-line bg-surface p-5 shadow-card" role="dialog" aria-modal="true" aria-labelledby="member-title">
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex min-w-0 items-center gap-3">
+                        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-full text-[14px] font-semibold" :class="avatarClass(memberDrawer.member)">{{ initials(memberDrawer.member.name) }}</span>
+                        <div class="min-w-0">
+                            <h2 id="member-title" class="truncate text-[18px] font-semibold tracking-[-0.02em] text-ink">{{ displayName(memberDrawer.member) }}</h2>
+                            <p class="truncate text-[13px] text-muted">{{ memberDrawer.member.email || "No email" }}</p>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-icon" aria-label="Close" @click="closeMember"><TsnIcon name="x" class="h-4 w-4" /></button>
+                </div>
+
+                <dl class="mt-5 grid grid-cols-2 gap-3 text-[13px]">
+                    <div class="rounded-lg border border-line p-3">
+                        <dt class="text-muted">Role</dt>
+                        <dd class="mt-0.5 font-medium capitalize text-ink">{{ roleLabelFor(memberDrawer.member.role) }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-line p-3">
+                        <dt class="text-muted">Last active</dt>
+                        <dd class="mt-0.5 font-medium text-ink">{{ memberDrawer.member.lastSeenAt ? timeAgo(memberDrawer.member.lastSeenAt) : "Not yet" }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-line p-3">
+                        <dt class="text-muted">Joined</dt>
+                        <dd class="mt-0.5 font-medium text-ink">{{ formatDate(memberDrawer.member.createdAt) || "—" }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-line p-3">
+                        <dt class="text-muted">Live shares</dt>
+                        <dd class="mt-0.5 font-medium text-ink">{{ memberDrawerLoading ? "…" : (memberDrawer.stats?.shares ?? 0) }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-line p-3 col-span-2">
+                        <dt class="text-muted">Custom codes in use</dt>
+                        <dd class="mt-0.5 font-medium text-ink">{{ memberDrawerLoading ? "…" : (memberDrawer.stats?.customCodes ?? 0) }} <span class="font-normal text-muted">of 20</span></dd>
+                    </div>
+                </dl>
+
+                <p class="mt-4 text-[12px] leading-5 text-muted">You can see how many links this person owns, never their contents. Removing them ends their access immediately; their shares stay in the workspace.</p>
+
+                <div class="mt-5 flex justify-end gap-2">
+                    <button type="button" class="btn-ghost" @click="closeMember">Close</button>
+                    <button
+                        v-if="canRemove(memberDrawer.member)"
+                        type="button"
+                        class="btn bg-bad text-white hover:bg-bad/90"
+                        @click="removeFromDrawer"
+                    >Remove</button>
                 </div>
             </div>
         </div>
@@ -712,7 +847,13 @@ const lastEmailed = ref(false);
 const copied = ref("");
 const memberSearch = ref("");
 const activityFilter = ref("all");
+const activityActor = ref("all");
+const activityDays = ref(30);
 const onboardingHidden = ref(false);
+const logoBusy = ref(false);
+const memberDrawer = ref(null);
+const memberDrawerLoading = ref(false);
+const resending = ref("");
 let toastSeq = 0;
 let confirmResolve = null;
 
@@ -749,6 +890,7 @@ const statusChipClass = computed(() => {
 const memberPct = computed(() => Math.min(100, Math.round((counts.value.members / (limits.value.members || 100)) * 100)));
 const domainPct = computed(() => Math.min(100, Math.round((counts.value.domains / (domainLimit.value || 5)) * 100)));
 const usage = computed(() => data.value?.usage || { storageBytes: 0, liveFiles: 0 });
+const workspaceLogo = computed(() => data.value?.workspace?.logo || null);
 const storagePct = computed(() => Math.min(100, Math.round((usage.value.storageBytes / (limits.value.storageBytes || 1)) * 100)));
 const livePct = computed(() => Math.min(100, Math.round((usage.value.liveFiles / (limits.value.liveFiles || 1)) * 100)));
 
@@ -779,11 +921,50 @@ const activityFilters = [
     { id: "billing", label: "Billing" },
     { id: "workspace", label: "Workspace" },
 ];
-const filteredAudit = computed(() =>
-    activityFilter.value === "all" ? audit.value : audit.value.filter((e) => eventCategory(e) === activityFilter.value),
-);
+const activityActors = computed(() => {
+    const names = new Set();
+    for (const e of audit.value) names.add(e.actor?.name || "System");
+    return [...names].sort((a, b) => a.localeCompare(b));
+});
+const filteredAudit = computed(() => {
+    const since = activityDays.value ? Math.floor(Date.now() / 1000) - activityDays.value * 86400 : 0;
+    return audit.value.filter((e) => {
+        if (activityFilter.value !== "all" && eventCategory(e) !== activityFilter.value) return false;
+        if (activityActor.value !== "all" && (e.actor?.name || "System") !== activityActor.value) return false;
+        if (since && e.t < since) return false;
+        return true;
+    });
+});
+const auditGroups = computed(() => groupEvents(filteredAudit.value));
 
-const recentAudit = computed(() => audit.value.slice(0, 5));
+function groupEvents(list) {
+    const groups = [];
+    for (const e of list) {
+        const key = dayKey(e.t);
+        let group = groups.find((g) => g.key === key);
+        if (!group) {
+            group = { key, label: dayLabel(e.t), events: [] };
+            groups.push(group);
+        }
+        group.events.push(e);
+    }
+    return groups;
+}
+
+const recentAuditGroups = computed(() => groupEvents(audit.value.slice(0, 6)));
+
+const headerMeta = computed(() => "Business workspace");
+const headerTitle = computed(() => workspace.value?.name || "Team");
+const headerLead = computed(() => {
+    if (workspace.value?.role === "member") {
+        return "You're a member of this workspace. Create and receive shares from My Shares — admins see metadata, never content.";
+    }
+    if (isPro.value && workspace.value && data.value) {
+        const invites = counts.value.invites;
+        return `${counts.value.members} of ${limits.value.members} members · ${invites} pending invite${invites === 1 ? "" : "s"} · ${counts.value.domains} of ${domainLimit.value} domains`;
+    }
+    return "Your company workspace: people, roles, domains, branding and billing in one place. Members never see the license key, and nobody can read anyone else's content.";
+});
 
 const onboardingSteps = computed(() => [
     {
@@ -837,11 +1018,36 @@ function roleLabelFor(role) {
     return { owner: "Owner", admin: "Admin", member: "Member" }[role] || role;
 }
 
+// The owner record is created before we know their real name; fall back to the
+// billing email instead of showing a generic "Owner" everywhere.
+function displayName(m) {
+    if (!m) return "Member";
+    if (m.name && m.name !== "Owner") return m.name;
+    if (m.email) return m.email;
+    return m.role === "owner" ? "Workspace owner" : m.name || "Member";
+}
+
 function formatDate(value) {
     if (!value) return "";
     const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
     if (Number.isNaN(date.getTime())) return "";
     return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+function formatTime(value) {
+    if (!value) return "";
+    const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+function exportAudit() {
+    const params = new URLSearchParams({
+        type: activityFilter.value,
+        actor: activityActor.value,
+        days: String(activityDays.value),
+    });
+    window.location.href = `/api/team/audit/export?${params.toString()}`;
 }
 
 function timeAgo(value) {
@@ -901,19 +1107,40 @@ function domainSteps(d) {
     ];
 }
 
+function dayKey(value) {
+    const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+    return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function dayLabel(value) {
+    const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    const diff = Math.round((start - day) / 86400000);
+    if (diff === 0) return "Today";
+    if (diff === 1) return "Yesterday";
+    return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
+
 function auditLabel(e) {
+    const meta = e.meta || {};
     const labels = {
         "workspace.created": "Workspace created",
-        "workspace.updated": "Workspace settings updated",
         "workspace.suspended": "Workspace suspended (billing)",
         "workspace.reactivated": "Workspace reactivated",
-        "member.invited": "Member invited",
-        "member.joined": "Member joined",
-        "member.removed": "Member removed",
-        "member.left": "Member left",
-        "member.role_changed": "Member role changed",
+        "member.left": "A member left the workspace",
         "invite.revoked": "Invite revoked",
     };
+    if (e.e === "workspace.updated") {
+        if (meta.whiteLabel !== undefined) return meta.whiteLabel ? "White-label turned on" : "White-label turned off";
+        if (meta.name) return `Workspace renamed to “${meta.name}”`;
+        return "Workspace settings updated";
+    }
+    if (e.e === "member.invited") return meta.email ? `Invited ${meta.email}` : "Invite link created";
+    if (e.e === "member.joined") return meta.email ? `${meta.email} joined` : "A member joined";
+    if (e.e === "member.removed") return meta.member ? `Removed ${meta.member}` : "Member removed";
+    if (e.e === "member.role_changed") return meta.member ? `${meta.member} is now ${meta.role}` : "Member role changed";
     return labels[e.e] || e.e;
 }
 
@@ -924,6 +1151,10 @@ function eventCategory(e) {
 }
 
 function auditIcon(e) {
+    if (e.e === "workspace.updated" && e.meta?.whiteLabel !== undefined) return "shield";
+    if (e.e === "workspace.updated" && e.meta?.name) return "edit";
+    if (e.e === "member.invited") return "mail";
+    if (e.e === "member.joined") return "users";
     const category = eventCategory(e);
     if (category === "people") return "users";
     if (category === "billing") return "alert";
@@ -1014,6 +1245,7 @@ function onKeydown(e) {
     }
     if (e.key === "Escape") {
         if (confirmState.value) resolveConfirm(false);
+        else if (memberDrawer.value) closeMember();
         else if (paletteOpen.value) closePalette();
         else if (inviteOpen.value) closeInvite();
         return;
@@ -1161,6 +1393,43 @@ async function removeMember(member) {
     }
 }
 
+async function openMember(m) {
+    memberDrawer.value = { member: m, stats: null };
+    memberDrawerLoading.value = true;
+    try {
+        memberDrawer.value = await $fetch(`/api/team/members/${encodeURIComponent(m.id)}`);
+    } catch (e) {
+        toast(e?.data?.message || "Couldn't load that member.", "bad");
+        memberDrawer.value = null;
+    } finally {
+        memberDrawerLoading.value = false;
+    }
+}
+
+function closeMember() {
+    memberDrawer.value = null;
+}
+
+function removeFromDrawer() {
+    const m = memberDrawer.value?.member;
+    if (!m) return;
+    closeMember();
+    removeMember(m);
+}
+
+async function resendInvite(invite) {
+    if (resending.value) return;
+    resending.value = invite.token;
+    try {
+        const res = await $fetch(`/api/team/invites/${encodeURIComponent(invite.token)}/resend`, { method: "POST" });
+        toast(res.emailed ? "Invite email sent again." : "Email could not be sent. Copy the link instead.", res.emailed ? "ok" : "bad");
+    } catch (e) {
+        toast(e?.data?.message || "Couldn't resend the invite.", "bad");
+    } finally {
+        resending.value = "";
+    }
+}
+
 async function renameWorkspace() {
     if (renaming.value) return;
     renaming.value = true;
@@ -1186,6 +1455,71 @@ async function toggleWhiteLabel(value) {
     } catch (e) {
         error.value = e?.data?.message || "Could not update branding.";
         await load();
+    }
+}
+
+// Downscale the uploaded logo in the browser: the server stores it inline in
+// the workspace record (no new storage), so keep it small and predictable.
+function shrinkLogo(file) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+            const MAX = 320;
+            const scale = Math.min(1, MAX / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext("2d");
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+            let data = canvas.toDataURL("image/png");
+            if (data.length > 140000) data = canvas.toDataURL("image/webp", 0.9);
+            if (data.length > 140000) {
+                const small = document.createElement("canvas");
+                const s2 = Math.min(1, 192 / Math.max(canvas.width, canvas.height));
+                small.width = Math.max(1, Math.round(canvas.width * s2));
+                small.height = Math.max(1, Math.round(canvas.height * s2));
+                small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+                data = small.toDataURL("image/webp", 0.85);
+            }
+            resolve(data);
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("That image could not be read."));
+        };
+        img.src = url;
+    });
+}
+
+async function onLogoChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+        toast("Use a PNG, JPEG or WebP image.", "bad");
+        return;
+    }
+    logoBusy.value = true;
+    try {
+        const dataUrl = await shrinkLogo(file);
+        await saveLogo(dataUrl);
+    } catch (err) {
+        toast(err?.message || "Couldn't read that image.", "bad");
+    } finally {
+        logoBusy.value = false;
+    }
+}
+
+async function saveLogo(logo) {
+    try {
+        const res = await $fetch("/api/team", { method: "PATCH", body: { logo } });
+        if (data.value?.workspace) data.value.workspace.logo = res.workspace.logo;
+        toast(logo ? "Logo updated." : "Logo removed.");
+    } catch (e) {
+        toast(e?.data?.message || "Couldn't save the logo.", "bad");
     }
 }
 
