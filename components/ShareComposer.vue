@@ -94,6 +94,8 @@
                         </label>
                     </div>
 
+                    <DomainSelect class="mt-3" />
+
                     <label v-if="notifyAvailable" class="mt-3 flex w-fit cursor-pointer items-center gap-2 text-[13px] text-muted">
                         <input v-model="notify" type="checkbox" class="h-4 w-4 accent-brand" />
                         Email me when this link is read
@@ -134,6 +136,7 @@
                             Email me on download
                         </label>
                     </div>
+                    <DomainSelect class="mt-3" />
                     <p v-if="policyNote" class="mt-3 text-[12px] text-muted">{{ policyNote }}</p>
                     <p v-if="error" class="mt-3 rounded-md border border-bad/30 bg-bad/5 px-3 py-2 text-[13px] text-bad" role="alert">{{ error }}</p>
                     <div v-if="uploading" class="mt-3">
@@ -161,10 +164,11 @@ import { READ_OPTIONS } from "~/utils/reads.js";
 import { hashPassword } from "~/utils/hash.js";
 import { normalizeCustomCode, isValidCustomCode } from "~/utils/customCode.js";
 import { trackProEvent } from "~/composables/useProTracking.js";
+import { useMyDomain } from "~/composables/useMyDomain.js";
 
 const { visible, mode, close, created } = useShareComposer();
 const { workspace } = usePremium();
-const { ensureLoaded } = useMyDomain();
+const { activeHost, ensureLoaded } = useMyDomain();
 const FILES_API = useRuntimeConfig().public.FILES_API_URL;
 
 const tabs = [
@@ -274,7 +278,7 @@ async function createText() {
     }
     busy.value = true;
     try {
-        const body = { text: text.value, ttl: ttl.value, pro: true, maxReads: reads.value };
+        const body = { text: text.value, ttl: ttl.value, pro: true, maxReads: reads.value, ...(activeHost.value ? { domain: activeHost.value } : {}) };
         if (password.value) body.passwordHash = await hashPassword(password.value);
         if (custom) body.customCode = normalizeCustomCode(custom);
         if (notify.value) body.notify = true;
@@ -344,7 +348,7 @@ async function createFiles() {
         }));
         const ticket = await $fetch("/api/pro/transfer-ticket", {
             method: "POST",
-            body: { expires: fileTtl.value, enc: false, notify: fileNotify.value, files: manifest },
+            body: { expires: fileTtl.value, enc: false, notify: fileNotify.value, files: manifest, ...(activeHost.value ? { domain: activeHost.value } : {}) },
         });
         const form = new FormData();
         form.append("ticket", ticket.ticket);
@@ -352,7 +356,7 @@ async function createFiles() {
         form.append("manifest", JSON.stringify(manifest));
         for (const f of files.value) form.append("files", f, f.name);
         const data = await upload(form);
-        const host = await ensureLoaded();
+        const host = ticket.domain || activeHost.value || (await ensureLoaded());
         const link = host ? `https://${host}/r?code=${data.code}` : `${origin()}/r?code=${data.code}`;
         result.value = { kind: "files", code: data.code, ttl: fileTtl.value, link };
         created();
@@ -395,6 +399,7 @@ function openMyShares() {
 
 // Only offer the "email me" toggle when this account has a notify address.
 onMounted(async () => {
+    ensureLoaded();
     try {
         const status = await $fetch("/api/pro/status");
         notifyAvailable.value = !!status?.email;

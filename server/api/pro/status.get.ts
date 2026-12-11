@@ -25,16 +25,23 @@ import { resolvePro, maskEmail } from '../../utils/pro'
 import { getWorkspace, workspaceForLicense, workspacePolicy } from '../../utils/team'
 
 export default defineEventHandler(async (event) => {
-  const { pro, via, plan, email, renewsAt, endsAt, wsId, wsName, wsStatus, role, licenseKey } = await resolvePro(event)
+  const { pro, via, plan, email, renewsAt, endsAt, wsId, wsName, wsStatus, role, licenseKey, domainAccess } = await resolvePro(event)
 
-  let workspace: { id: string; name: string; role: string; status: string; policy?: unknown } | null = null
+  let workspace: { id: string; name: string; role: string; status: string; policy?: unknown; domainAccess?: string[] } | null = null
   if (wsId && wsName && role) {
     let policy = null
     try {
       const found = await getWorkspace(wsId)
       if (found) policy = workspacePolicy(found)
     } catch {}
-    workspace = { id: wsId, name: wsName, role, status: wsStatus || 'active', ...(policy ? { policy } : {}) }
+    workspace = {
+      id: wsId,
+      name: wsName,
+      role,
+      status: wsStatus || 'active',
+      ...(policy ? { policy } : {}),
+      ...(domainAccess !== undefined ? { domainAccess } : {}),
+    }
   } else if (pro && licenseKey) {
     try {
       const found = await workspaceForLicense(licenseKey)

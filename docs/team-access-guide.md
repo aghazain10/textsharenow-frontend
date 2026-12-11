@@ -141,6 +141,20 @@ remove other admins; members can leave on their own.
   inherit the workspace default automatically.
 - Members see the domain list but cannot change it.
 
+### Domain access per member
+
+Team → People → open a member → **Custom domains**:
+
+- **All active domains** (default): the member may use any active workspace domain.
+- **Selected domains**: tick the hosts this person may use.
+- **None**: untick everything to keep that member on `textsharenow.com` only.
+
+Admins and the owner always use every workspace domain. When a member has two
+or more domains, the share tool and the dashboard composer show a **Domain**
+switcher; the chosen host is validated server-side for both text shares and
+file-transfer tickets, so an allocation cannot be bypassed from the API.
+Changes apply on the member's next page load.
+
 ## Requests
 
 Incoming request links follow the same workspace model as shares:

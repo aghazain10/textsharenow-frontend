@@ -129,6 +129,7 @@
             </p>
             <div class="flex flex-wrap items-center gap-3 px-3 pb-3 pl-5 pt-3">
                 <ExpirySelect v-model="ttl" placement="send_text" :free-limit="3600" :max-ttl="maxTtl" :allow-never="allowNever" />
+                <DomainSelect />
                 <button
                     type="button"
                     role="switch"
@@ -178,10 +179,12 @@ import { FREE_MAX_CHARS, PRO_MAX_CHARS } from "~/utils/premium.js";
 import { hashPassword } from "~/utils/hash.js";
 import { generateShareKey, encryptText, createPassphrase } from "~/utils/e2e.js";
 import { normalizeCustomCode, isValidCustomCode } from "~/utils/customCode.js";
+import { useMyDomain } from "~/composables/useMyDomain.js";
 
 const API_BASE = useRuntimeConfig().public.API_BASE;
 import { trackEvent, trackLimitHit, PRO_FEATURES } from "~/composables/useAnalytics.js";
 const { isPro, workspace } = usePremium();
+const { activeHost, ensureLoaded: ensureDomainLoaded } = useMyDomain();
 const { open: openProModal } = useProModal();
 const text = ref("");
 const code = ref("");
@@ -329,6 +332,7 @@ watch(text, (t) => {
 });
 
 onMounted(() => {
+    ensureDomainLoaded();
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
     if (mac) shortcut.value = "⌘ Enter";
     canPaste.value = !!navigator.clipboard?.readText;
@@ -378,7 +382,7 @@ async function send() {
     error.value = "";
     if (!customCodesAllowed.value) customCode.value = "";
     try {
-        const body = { ttl: ttl.value, pro: isPro.value };
+        const body = { ttl: ttl.value, pro: isPro.value, ...(activeHost.value ? { domain: activeHost.value } : {}) };
         let shareKey = "";
         let mix = null;
         if (isPro.value) {

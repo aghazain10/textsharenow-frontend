@@ -565,6 +565,7 @@ export type ProResolution = {
   wsStatus?: WorkspaceStatus
   memberId?: string
   role?: 'owner' | 'admin' | 'member'
+  domainAccess?: string[]
 } & ProEntitlement
 
 export async function resolvePro(event: any): Promise<ProResolution> {
@@ -628,6 +629,7 @@ export async function resolvePro(event: any): Promise<ProResolution> {
       wsStatus: workspace.status,
       memberId: member.member.id,
       role: member.member.role,
+      domainAccess: member.member.domainAccess,
     }
     return base
   }

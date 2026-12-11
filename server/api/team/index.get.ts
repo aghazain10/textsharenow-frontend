@@ -72,6 +72,7 @@ export default defineEventHandler(async (event) => {
       role: m.role,
       createdAt: m.createdAt,
       lastSeenAt: m.lastSeenAt,
+      domainAccess: m.domainAccess || null,
       isYou: m.role === 'owner' ? access.role === 'owner' : m.id === access.memberId,
     })),
     invites: invites.map((i) => ({

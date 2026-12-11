@@ -21,6 +21,7 @@ import {
   transferOwnerKey,
 } from '../../../utils/proTransfers'
 import { createTransferReceipt } from '../../../utils/receipts'
+import { bindShareToDomain, getRequestConfig } from '../../../utils/domains'
 import { audit, auditActor, workspaceForLicenseHash } from '../../../utils/team'
 
 export default defineEventHandler(async (event) => {
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Transfer registration has expired.' })
   }
 
-  let pending: { owner?: string; total?: number; maxFiles?: number; ttl?: number; ea?: number; notify?: boolean } = {}
+  let pending: { owner?: string; total?: number; maxFiles?: number; ttl?: number; ea?: number; notify?: boolean; domain?: string } = {}
   try {
     pending = JSON.parse(pendingRes.result)
   } catch {
@@ -104,8 +105,12 @@ export default defineEventHandler(async (event) => {
       ttl: Math.floor(ttl),
       expiresAt: new Date(ea * 1000).toISOString(),
       createdAt: now.toISOString(),
+      ...(typeof pending.domain === 'string' && pending.domain ? { domain: pending.domain } : {}),
     }),
   ])
+  if (typeof pending.domain === 'string' && pending.domain) {
+    await bindShareToDomain(getRequestConfig(), pending.domain, code).catch(() => {})
+  }
   await redisCommand(config, ['SADD', transferOwnerKey(owner), code])
   const memberId = typeof (pending as any).memberId === 'string' ? (pending as any).memberId : ''
   if (memberId) {

@@ -273,6 +273,7 @@
                                                     <span v-if="m.isYou" class="text-[12px] font-normal text-muted">(you)</span>
                                                 </p>
                                                 <p class="truncate text-[13px] text-muted">{{ m.email || "No email" }}</p>
+                                                <p v-if="m.role === 'member'" class="text-[11px] text-muted">{{ domainAccessLabel(m) }}</p>
                                             </div>
                                         </button>
                                         <div>
@@ -688,6 +689,33 @@
                     </div>
                 </dl>
 
+                <div class="mt-4 rounded-lg border border-line p-3">
+                    <div class="flex items-center justify-between gap-3">
+                        <p class="text-[13px] font-medium text-ink">Custom domains</p>
+                        <span v-if="memberDrawer.member.role === 'member'" class="text-[11px] text-muted">{{ domainAccessLabel(memberDrawer.member) }}</span>
+                    </div>
+                    <p v-if="memberDrawer.member.role !== 'member'" class="mt-1 text-[12px] text-muted">Admins and the owner can use every workspace domain.</p>
+                    <template v-else-if="activeDomains.length">
+                        <label class="mt-2 flex items-center gap-2 text-[13px] text-ink">
+                            <input v-model="memberAllDomains" type="checkbox" class="h-4 w-4 accent-brand" />
+                            All active domains
+                        </label>
+                        <div v-if="!memberAllDomains" class="mt-2 grid gap-1.5 pl-6">
+                            <label v-for="d in activeDomains" :key="d.host" class="flex items-center gap-2 text-[13px] text-ink">
+                                <input v-model="memberDomainSel" type="checkbox" :value="d.host" class="h-4 w-4 accent-brand" />
+                                <span class="font-mono text-[12px]">{{ d.host }}</span>
+                                <span v-if="d.isDefault" class="text-[11px] text-muted">default</span>
+                            </label>
+                        </div>
+                        <p class="mt-2 text-[12px] text-muted">Members pick from their domains in the share tool.</p>
+                        <p v-if="memberDomainsError" class="mt-2 text-[12px] text-bad" role="alert">{{ memberDomainsError }}</p>
+                        <button type="button" class="btn-ghost mt-2 !h-8 !text-[12px]" :disabled="memberDomainsSaving" @click="saveMemberDomains">
+                            {{ memberDomainsSaving ? "Saving…" : "Save domain access" }}
+                        </button>
+                    </template>
+                    <p v-else class="mt-1 text-[12px] text-muted">Add a custom domain in Domains first.</p>
+                </div>
+
                 <p class="mt-4 text-[12px] leading-5 text-muted">You can see how many links this person owns, never their contents. Removing them ends their access immediately; their shares stay in the workspace.</p>
 
                 <div class="mt-5 flex justify-end gap-2">
@@ -847,6 +875,10 @@ const policyError = ref("");
 const policySaved = ref(false);
 const memberDrawer = ref(null);
 const memberDrawerLoading = ref(false);
+const memberAllDomains = ref(true);
+const memberDomainSel = ref([]);
+const memberDomainsSaving = ref(false);
+const memberDomainsError = ref("");
 const resending = ref("");
 let toastSeq = 0;
 let confirmResolve = null;
@@ -857,6 +889,7 @@ const roleLabel = computed(() => (workspace.value?.role === "admin" ? "Admin" : 
 const members = computed(() => data.value?.members || []);
 const pendingInvites = computed(() => data.value?.invites || []);
 const domains = computed(() => data.value?.domains || []);
+const activeDomains = computed(() => domains.value.filter((d) => d.status === "active"));
 const counts = computed(() => data.value?.counts || { members: 0, invites: 0, domains: 0 });
 const limits = computed(() => data.value?.limits || { members: 100, domains: 5 });
 const domainLimit = computed(() => data.value?.domainLimit || limits.value.domains || 5);
@@ -1135,6 +1168,11 @@ function auditLabel(e) {
     if (e.e === "share.created") return `Created a ${meta.kind === "transfer" ? "file transfer" : "text share"}${meta.code ? ` (${meta.code})` : ""}`;
     if (e.e === "share.updated") return `Edited ${meta.code || "a share"}${meta.fields ? ` — ${String(meta.fields).split(",").join(", ")}` : ""}`;
     if (e.e === "share.revoked") return `Revoked ${meta.code || "a share"}`;
+    if (e.e === "member.domains_changed") {
+        return meta.count === "all"
+            ? `Domain access reset to all for ${meta.member || "a member"}`
+            : `Domain access updated for ${meta.member || "a member"}`;
+    }
     if (e.e === "member.invited") return meta.email ? `Invited ${meta.email}` : "Invite link created";
     if (e.e === "member.joined") return meta.email ? `${meta.email} joined` : "A member joined";
     if (e.e === "member.removed") return meta.member ? `Removed ${meta.member}` : "Member removed";
@@ -1399,6 +1437,12 @@ async function openMember(m) {
     memberDrawerLoading.value = true;
     try {
         memberDrawer.value = await $fetch(`/api/team/members/${encodeURIComponent(m.id)}`);
+        const access = memberDrawer.value?.member?.domainAccess;
+        memberAllDomains.value = !Array.isArray(access);
+        memberDomainSel.value = Array.isArray(access)
+            ? [...access]
+            : activeDomains.value.map((d) => d.host);
+        memberDomainsError.value = "";
     } catch (e) {
         toast(e?.data?.message || "Couldn't load that member.", "bad");
         memberDrawer.value = null;
@@ -1409,6 +1453,38 @@ async function openMember(m) {
 
 function closeMember() {
     memberDrawer.value = null;
+}
+
+async function saveMemberDomains() {
+    const m = memberDrawer.value?.member;
+    if (!m || m.role !== "member" || memberDomainsSaving.value) return;
+    memberDomainsSaving.value = true;
+    memberDomainsError.value = "";
+    try {
+        const res = await $fetch(`/api/team/members/${encodeURIComponent(m.id)}`, {
+            method: "PATCH",
+            body: { domainAccess: memberAllDomains.value ? null : memberDomainSel.value },
+        });
+        if (memberDrawer.value?.member) {
+            memberDrawer.value.member.domainAccess = res.member.domainAccess;
+            const access = res.member.domainAccess;
+            memberAllDomains.value = !Array.isArray(access);
+            memberDomainSel.value = Array.isArray(access) ? [...access] : activeDomains.value.map((d) => d.host);
+        }
+        await load();
+        toast("Domain access updated.");
+    } catch (e) {
+        memberDomainsError.value = e?.data?.message || "Couldn't update domain access.";
+    } finally {
+        memberDomainsSaving.value = false;
+    }
+}
+
+function domainAccessLabel(m) {
+    if (!m || m.role !== "member") return "";
+    if (!Array.isArray(m.domainAccess)) return "All domains";
+    if (!m.domainAccess.length) return "No custom domain";
+    return `${m.domainAccess.length} domain${m.domainAccess.length === 1 ? "" : "s"}`;
 }
 
 function removeFromDrawer() {

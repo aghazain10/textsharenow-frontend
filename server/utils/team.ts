@@ -24,6 +24,7 @@
 import { randomBytes } from 'node:crypto'
 import { decryptAtRest, encryptAtRest } from './cipher'
 import { licenseHash, redisCommand } from './proStorage'
+import { getActiveDomainForOwner, getDomainRecord, type UpstashConfig } from './domains'
 import { signValue, unsignValue } from './session'
 
 export const MEMBER_COOKIE = 'tsn_member'
@@ -83,6 +84,12 @@ export type Member = {
   createdAt: number
   lastSeenAt: number
   createdBy: string | null
+  /**
+   * Active workspace domains this member may use. Absent = every active
+   * domain (legacy and the default for new members). Empty = no custom domain.
+   * Ignored for admins and the owner, who always use every domain.
+   */
+  domainAccess?: string[]
 }
 
 export type Invite = {
@@ -335,6 +342,20 @@ export async function addMember(
   return member
 }
 
+export async function setMemberDomains(
+  wsId: string,
+  memberId: string,
+  domains: string[] | null,
+): Promise<Member | null> {
+  const member = await getMember(wsId, memberId)
+  if (!member) return null
+  const next: Member = { ...member }
+  if (domains === null) delete next.domainAccess
+  else next.domainAccess = [...new Set(domains)].slice(0, DOMAIN_LIMIT)
+  await setJson(wsMemberKey(wsId, memberId), next)
+  return next
+}
+
 export async function setMemberRole(wsId: string, memberId: string, role: Exclude<Role, 'owner'>): Promise<Member | null> {
   const member = await getMember(wsId, memberId)
   if (!member || member.role === 'owner') return null
@@ -428,6 +449,58 @@ export function inviteUrl(event: any, token: string): string {
 }
 
 // ── Audit (metadata only, never content) ─────────────────────────────────────
+
+/**
+ * Resolve which custom domain a new share/transfer should use.
+ *
+ * - A requested host is validated (active + owned by this licence).
+ * - Plain members are limited to their allocated hosts; admins/owner are not.
+ * - With no request, use the workspace default when allowed, else the first
+ *   active allocated host. Returns null for "no custom domain".
+ */
+export async function resolveShareDomain(options: {
+  config: UpstashConfig
+  licenseKey: string
+  memberId?: string | null
+  role?: Role | null
+  wsId?: string | null
+  requested?: unknown
+}): Promise<string | null> {
+  const config = options.config
+  const ownerHash = licenseHash(options.licenseKey)
+  const requested = typeof options.requested === 'string' ? options.requested.trim().toLowerCase() : ''
+
+  let access: string[] | undefined
+  if (options.memberId && options.role === 'member' && options.wsId) {
+    const member = await getMember(options.wsId, options.memberId)
+    access = member?.domainAccess
+  }
+
+  if (requested) {
+    const record = await getDomainRecord(config, requested)
+    if (!record || record.owner !== ownerHash || record.status !== 'active') {
+      throw createError({ statusCode: 422, message: 'That custom domain is not active in this workspace.' })
+    }
+    if (access !== undefined && !access.includes(requested)) {
+      throw createError({ statusCode: 403, message: 'Your workspace has not given you that domain.' })
+    }
+    return requested
+  }
+
+  if (access !== undefined) {
+    if (!access.length) return null
+    const active = await getActiveDomainForOwner(config, ownerHash)
+    if (active && access.includes(active.host)) return active.host
+    for (const host of access) {
+      const record = await getDomainRecord(config, host)
+      if (record?.owner === ownerHash && record.status === 'active') return host
+    }
+    return null
+  }
+
+  const active = await getActiveDomainForOwner(config, ownerHash)
+  return active?.host || null
+}
 
 export type AuditActor = { id: string; name: string; role: Role }
 
