@@ -30,10 +30,10 @@
                 <button type="button" class="btn-ghost" :disabled="loading" @click="load">
                     {{ loading ? (data ? "Refreshing…" : "Loading…") : "Refresh" }}
                 </button>
-                <NuxtLink to="/my-shares" class="btn-primary">New share</NuxtLink>
+                <button type="button" class="btn-primary" @click="openShareComposer('text')">New share</button>
             </template>
             <template v-else-if="workspace" #actions>
-                <NuxtLink to="/my-shares" class="btn-primary">New share</NuxtLink>
+                <button type="button" class="btn-primary" @click="openShareComposer('text')">New share</button>
             </template>
 
                 <div v-if="!checked" class="tile flex items-center gap-3 text-[14px] text-muted">
@@ -234,9 +234,9 @@
                                             <button type="button" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50" @click="tab = 'branding'">
                                                 <TsnIcon name="shield" class="h-4 w-4 text-muted" />Configure white-label
                                             </button>
-                                            <NuxtLink to="/my-shares" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50">
+                                            <button type="button" class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left text-[14px] font-medium text-ink transition-colors hover:bg-surface-2/50" @click="openShareComposer('text')">
                                                 <TsnIcon name="dashboard" class="h-4 w-4 text-muted" />Create a new share
-                                            </NuxtLink>
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
@@ -776,6 +776,10 @@ useHead({ meta: [{ name: "robots", content: "noindex, nofollow" }] });
 
 const { isPro, checked, workspace, checkStatus } = usePremium();
 const { open: openProModal } = useProModal();
+const { open: openShareComposer, version: composerVersion } = useShareComposer();
+watch(composerVersion, () => {
+    if (isPro.value) load();
+});
 
 const TABS = [
     { id: "overview", label: "Overview" },
@@ -1195,7 +1199,7 @@ const paletteActions = computed(() => [
         run: () => { tab.value = t.id },
     })),
     { id: "invite", label: "Invite people", hint: "Action", icon: "mail", run: () => openInvite() },
-    { id: "new-share", label: "Create a new share", hint: "Action", icon: "plus", run: () => navigateTo("/my-shares") },
+    { id: "new-share", label: "Create a new share", hint: "Action", icon: "plus", run: () => openShareComposer("text") },
     { id: "my-shares", label: "Open My Shares", hint: "Page", icon: "external", run: () => navigateTo("/my-shares") },
     { id: "gumroad", label: "Manage billing on Gumroad", hint: "External", icon: "external", run: () => window.open("https://gumroad.com/library", "_blank", "noopener") },
 ]);

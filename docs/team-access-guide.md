@@ -58,6 +58,19 @@ The server enforces every rule, so an API client cannot bypass it. The
 composer reads the policy from `/api/pro/status` and only shows allowed expiry
 options, with a short note explaining the active rules.
 
+## Creating a share from the dashboard
+
+**New share** (Team or My shares, and the command menu) opens a composer without
+leaving the workspace:
+
+- **Text** — expiry, reads, optional password and custom code. Workspace policy
+  filters the choices and requires a password when configured.
+- **Files** — pick one or more files and an expiry; the transfer uses the
+  workspace's default domain when one is active.
+
+The link is shown with a copy button; new shares appear in All shares
+immediately.
+
 ## Invites
 
 - Owner/admin → Team → Invite. Choose role and (optionally) email.
