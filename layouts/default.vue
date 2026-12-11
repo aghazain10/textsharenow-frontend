@@ -23,6 +23,7 @@
             </div>
         </footer>
         <ProModal />
+        <ShareComposer />
     </div>
 </template>
 

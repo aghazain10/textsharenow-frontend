@@ -16,7 +16,7 @@
                     {{ loading ? "Refreshing…" : "Refresh" }}
                 </button>
                 <button v-if="view === 'requests'" type="button" class="btn-primary" @click="createOpen = true">New request</button>
-                <NuxtLink v-else to="/" class="btn-primary">New share</NuxtLink>
+                <button v-else type="button" class="btn-primary" @click="openShareComposer('text')">New share</button>
             </template>
                 <div v-if="!checked" class="tile flex items-center gap-3 text-[14px] text-muted">
                     <span class="h-2 w-2 animate-pulse rounded-full bg-brand" aria-hidden="true" />
@@ -139,7 +139,7 @@
                         <p class="mt-2 max-w-[42ch] text-[14px] leading-6 text-muted">
                             Text shares and multi-file transfers you create while Pro is active will appear here until they expire or are deleted.
                         </p>
-                        <NuxtLink to="/" class="btn-primary mt-5">Create a share</NuxtLink>
+                        <button type="button" class="btn-primary mt-5" @click="openShareComposer('text')">Create a share</button>
                     </div>
 
                     <ul v-else-if="filteredShares.length" class="mt-6 grid gap-3">
@@ -416,6 +416,10 @@ useHead({ meta: [{ name: "robots", content: "noindex, nofollow" }] });
 
 const { isPro, checked, checkStatus, deactivate, workspace } = usePremium();
 const { open: openProModal } = useProModal();
+const { open: openShareComposer, version: composerVersion } = useShareComposer();
+watch(composerVersion, () => {
+    if (isPro.value) load();
+});
 
 const shares = ref([]);
 const receipts = ref([]);
