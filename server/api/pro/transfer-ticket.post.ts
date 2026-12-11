@@ -27,7 +27,7 @@ import {
 } from '~~/utils/premium'
 import { isBlockedFile, normalizeTransferPath } from '~~/utils/filePolicy'
 import { resolvePro } from '../../utils/pro'
-import { getWorkspace, workspacePolicy } from '../../utils/team'
+import { getWorkspace, resolveShareDomain, workspacePolicy } from '../../utils/team'
 import { rateIdentity } from '../../utils/rateLimit'
 import {
   licenseHash,
@@ -48,7 +48,7 @@ type TransferFile = {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
-  const { pro, licenseKey, memberId, plan, wsId } = await resolvePro(event)
+  const { pro, licenseKey, memberId, plan, role, wsId } = await resolvePro(event)
   if (!pro || !licenseKey) {
     throw createError({
       statusCode: 403,
@@ -80,6 +80,17 @@ export default defineEventHandler(async (event) => {
     const policy = ws ? workspacePolicy(ws) : null
     if (policy?.maxExpiry && expires > policy.maxExpiry) expires = policy.maxExpiry
   }
+
+  // Which workspace domain should the transfer link use? Validated against
+  // the caller's allocation before the ticket is minted.
+  const chosenDomain = await resolveShareDomain({
+    config,
+    licenseKey,
+    memberId,
+    role,
+    wsId,
+    requested: body?.domain,
+  })
   if (!rawFiles.length || rawFiles.length > PRO_MAX_FILES) {
     throw createError({
       statusCode: 422,
@@ -185,6 +196,7 @@ export default defineEventHandler(async (event) => {
       ea: Math.floor(Date.now() / 1000) + expires,
       ...(notify ? { notify: true } : {}),
       ...(memberId ? { memberId } : {}),
+      ...(chosenDomain ? { domain: chosenDomain } : {}),
     }),
   ])
   await reserveLedger(config, licenseKey, total, expires)
@@ -196,5 +208,6 @@ export default defineEventHandler(async (event) => {
     maxFiles: files.length,
     ttl: expires,
     enc,
+    domain: chosenDomain,
   }
 })

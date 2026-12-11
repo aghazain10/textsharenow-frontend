@@ -42,8 +42,8 @@ import { P2_RE, P3_RE, PBKDF2_ITERATIONS } from '~~/utils/hash'
 import { createReceipt } from '../utils/receipts'
 import { licenseHash } from '../utils/proStorage'
 import { encryptAtRest } from '../utils/cipher'
-import { bindShareToDomain, getActiveDomainForOwner, getRequestConfig } from '../utils/domains'
-import { auditShare, getWorkspace, workspacePolicy } from '../utils/team'
+import { bindShareToDomain, getRequestConfig } from '../utils/domains'
+import { auditShare, getWorkspace, resolveShareDomain, workspacePolicy } from '../utils/team'
 
 const CHARSET     = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_LENGTH = 5
@@ -205,6 +205,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Domain selection (Business). Members may only use hosts allocated to them;
+  // owner/admin may use any active workspace domain. Resolved before writing.
+  const domainConfig = getRequestConfig()
+  const chosenDomainHost = licenseKey
+    ? await resolveShareDomain({ config: domainConfig, licenseKey, memberId, role, wsId, requested: body?.domain })
+    : null
+
   // Custom code (premium only) — validated, reserved-list checked, then
   // claimed atomically with SET NX so two users can never race the same name.
   const rawCustom = typeof body?.customCode === 'string' ? body.customCode.trim() : ''
@@ -352,15 +359,14 @@ export default defineEventHandler(async (event) => {
     // Counters are non-critical — a failure here must not block the share.
   }
 
-  // If this Pro user has an active custom domain selected for new links,
-  // bind the share to it and hand the client the canonical custom URL.
+  // Bind the share to the chosen domain (or the workspace default) and hand
+  // the client the canonical custom URL.
   let url: string | undefined
   if (licenseKey) {
     try {
-      const active = await getActiveDomainForOwner(getRequestConfig(), licenseHash(licenseKey))
-      if (active) {
-        await bindShareToDomain(getRequestConfig(), active.host, code)
-        url = `https://${active.host}/r?code=${code}`
+      if (chosenDomainHost) {
+        await bindShareToDomain(domainConfig, chosenDomainHost, code)
+        url = `https://${chosenDomainHost}/r?code=${code}`
       }
     } catch {
       // Never block a share on the domain path — fall back to the default URL.

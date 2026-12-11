@@ -83,6 +83,7 @@
 
             <div class="mt-3 rounded-lg border border-line px-4 py-2.5 lg:hidden">
                 <ExpirySelect v-model="expires" :options="FILE_EXPIRY_OPTIONS" placement="send_file" :free-limit="3600" :max-ttl="maxTtl" :allow-never="false" />
+                <DomainSelect class="mt-2" />
                 <p v-if="policyNote" class="mt-1.5 text-[12px] text-muted">{{ policyNote }}</p>
             </div>
 
@@ -91,6 +92,7 @@
                 <div class="hidden items-center gap-3 lg:flex">
                     <p class="text-[13px] text-muted">{{ isProTransfer ? "Each file is deleted after its first download." : "Deleted after one download." }}</p>
                     <ExpirySelect v-model="expires" :options="FILE_EXPIRY_OPTIONS" placement="send_file" :free-limit="3600" :max-ttl="maxTtl" :allow-never="false" />
+                    <DomainSelect />
                     <span v-if="policyNote" class="text-[12px] text-muted">{{ policyNote }}</span>
                 </div>
                 <label v-if="isProTransfer" class="inline-flex cursor-pointer items-center gap-1.5 text-[13px] text-muted" :title="isPro ? 'Email me the moment someone downloads this transfer' : 'Go Pro to get emailed when your files are downloaded'">
@@ -166,8 +168,11 @@ import { trackEvent, trackLimitHit, PRO_FEATURES } from "~/composables/useAnalyt
 import { useMyDomain } from "~/composables/useMyDomain.js";
 const API_URL = config.public.FILES_API_URL;
 const { isPro, workspace } = usePremium();
-const { ensureLoaded: ensureDomainLoaded } = useMyDomain();
+const { activeHost, ensureLoaded: ensureDomainLoaded } = useMyDomain();
 const { open: openProModal } = useProModal();
+onMounted(() => {
+    ensureDomainLoaded();
+});
 
 const input = ref(null);
 const folderInput = ref(null);
@@ -465,12 +470,14 @@ async function upload() {
             : ticketManifest;
 
         let result;
+        let ticketDomain = null;
         if (transfer) {
             const ticket = await $fetch(`${config.public.API_BASE}/api/pro/transfer-ticket`, {
                 method: "POST",
-                body: { expires: expires.value, enc: encrypt, files: ticketManifest, notify: isPro.value ? notify.value : false },
+                body: { expires: expires.value, enc: encrypt, files: ticketManifest, notify: isPro.value ? notify.value : false, ...(activeHost.value ? { domain: activeHost.value } : {}) },
             });
 
+            ticketDomain = ticket.domain || null;
             const form = new FormData();
             form.append("ticket", ticket.ticket);
             form.append("expires", String(expires.value));
@@ -510,8 +517,8 @@ async function upload() {
         resultCount.value = count;
         resultEncrypted.value = !!shareKey;
         code.value = result.code;
-        // Pro + active custom domain → links live on the customer's host.
-        const customHost = isPro.value ? await ensureDomainLoaded() : null;
+        // Pro + chosen domain → links live on the customer's host.
+        const customHost = isPro.value ? ticketDomain || activeHost.value || (await ensureDomainLoaded()) : null;
         const origin = customHost ? `https://${customHost}` : window.location.origin;
         qrUrl.value = `${origin}/r?${transfer ? "tcode" : "fcode"}=${result.code}${shareKey ? `#k=${shareKey}` : ""}`;
         trackEvent("share_created", { kind: transfer ? "transfer" : "file", count, encrypted: !!shareKey, pro: isPro.value });

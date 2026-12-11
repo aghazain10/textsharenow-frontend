@@ -41,6 +41,7 @@ export default defineEventHandler(async (event) => {
           role: member.role,
           createdAt: member.createdAt,
           lastSeenAt: member.lastSeenAt,
+          domainAccess: member.domainAccess || null,
         }
       : {
           id: 'owner',
@@ -49,6 +50,7 @@ export default defineEventHandler(async (event) => {
           role: 'owner',
           createdAt: access.workspace.createdAt,
           lastSeenAt: access.workspace.createdAt,
+          domainAccess: null,
         },
     stats: {
       shares: Number(shares?.result) || 0,
